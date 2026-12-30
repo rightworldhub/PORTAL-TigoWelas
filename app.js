@@ -1,4 +1,4 @@
-const API_BASE_URL='TEMPEL_URL_EXEC_DI_SINI';
+const API_BASE_URL='https://script.google.com/macros/s/AKfycbydMxxvENc-0PEKMV6H8W2PpUZFVsM3XNNYPKeQEkxpSP6VYRkzS3__E58ZTxn0qk9dtA/exec';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
