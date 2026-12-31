@@ -22,23 +22,25 @@ function status(){const n=S.queue.length,el=$('#status'),t=!navigator.onLine?`Lu
 let sibuk=false;
 async function sinkron(){
   if(sibuk||!navigator.onLine||!API_BASE_URL.startsWith('http'))return;sibuk=true;
-  const awal=new Set(S.queue.map(q=>q.client_tx_id));let sukses=false;
+  const awal=new Set(S.queue.map(q=>q.client_tx_id));let sukses=false,sisa=false;
   try{
     // kiriman publik
     for(const it of S.queue.filter(q=>q.publik)){await api({action:'kirim',...it});S.queue=S.queue.filter(q=>q!==it);await simpan('queue')}
     if(S.sesi){
-      const items=S.queue.filter(q=>!q.publik&&q.username===S.sesi.username);
+      const milik=S.queue.filter(q=>!q.publik&&q.username===S.sesi.username),items=milik.slice(0,40);sisa=milik.length>items.length;
       if(items.length){
         const {results}=await api({action:'sync',token:S.sesi.token,items});
         const ids=results.map(r=>r.client_tx_id);S.queue=S.queue.filter(q=>!ids.includes(q.client_tx_id));await simpan('queue');
         const gagal=results.filter(r=>!r.ok);if(gagal.length)pesan('Ditolak: '+gagal.map(g=>g.msg).join('; '));
       }
-      S.cache=await api({action:'pull',token:S.sesi.token});await simpan('cache');
     }
-    S.publik=await api({action:'publik'});await simpan('publik');sukses=true;
+    // ambil data pengurus dan publik bersamaan
+    const [c,p]=await Promise.all([S.sesi?api({action:'pull',token:S.sesi.token}):null,api({action:'publik'})]);
+    if(c&&S.sesi){S.cache=c;await simpan('cache')}
+    S.publik=p;await simpan('publik');sukses=true;
   }catch(e){pesan(e.message==='SESI_HABIS'?'Sesi habis. Ketuk logo 2 kali untuk masuk lagi. Antrean tetap tersimpan.':e.message)}
   sibuk=false;render();
-  if(sukses&&S.queue.some(q=>!awal.has(q.client_tx_id)))sinkron();
+  if(sukses&&(sisa||S.queue.some(q=>!awal.has(q.client_tx_id))))sinkron();
 }
 
 // data tembolok + antrean luring
@@ -48,13 +50,13 @@ function data(n){
   return [...m.values()].filter(r=>String(r.status_batal).toUpperCase()!=='TRUE');
 }
 const kepala=()=>data('Data_Warga').filter(r=>String(r.is_kepala_keluarga).toUpperCase()==='TRUE');
-const atur=k=>data('Pengaturan').find(r=>r.kunci===k)?.nilai||(k==='tarif_c1'?1000:'');
+const atur=k=>data('Pengaturan').find(r=>r.kunci===k)?.nilai||(k==='tarif_c1'?1000:k==='tarif_jimpitan'?30000:'');
 
 const GRUP={'Administrasi':'Data_Warga,Pengumuman,Notulen,Pengajuan_Surat,Template_Surat,Aspirasi_Warga',
   'Bendahara':'Kas_Utama,Rekap_Bulanan,Kategori_Kas,Formula_Alokasi_Jimpitan,Riwayat_Alokasi_Jimpitan',
-  'Sosial & Santunan':'Kas_Sosial,Peserta_Pangrupiloyo,Kas_Pangrupiloyo,Peserta_Pepadang,Kas_Rukun_Pepadang,Kas_C1_Peduli,Kas_Peduli',
+  'Sosial & Santunan':'Kas_Sosial,Peserta_Pangrupiloyo,Kas_Pangrupiloyo,Peserta_Pepadang,Kas_Rukun_Pepadang,Kas_C1_Peduli,Kas_Peduli,Kas_Tali_Asih',
   'Arisan':'Peserta_Arisan,Kas_Arisan',
-  'Ronda & Jimpitan':'Wajib_Ronda,Kas_Jimpitan',
+  'Ronda & Jimpitan':'Wajib_Ronda,Kas_Jimpitan,Setoran_Ronda',
   'Kegiatan & Pembangunan':'Agenda_Acara,Kas_Acara,Kas_Budaya,Kas_Pembangunan',
   'UMKM & Perlengkapan':'Data_UMKM,Inventaris_RT,Peminjaman_Aset',
   'Sistem':'Users,Audit_Log,Pengaturan'};
@@ -143,11 +145,11 @@ async function kirimPDF(baris,ringkas){
 }
 function surat(r){
   const tpl=data('Template_Surat').filter(t=>t.isi&&(!t.nama||t.nama==='Surat'||!/Undangan|Berita Duka/.test(t.nama))).pop();
-  if(tpl){const v={...r,nama_ketua_rw:atur('nama_ketua_rw'),nama_pengurus_rt:atur('nama_pengurus_rt')};
+  if(tpl){const v={...r,nama_ketua_rw:atur('nama_ketua_rw'),nama_pengurus_rt:(atur('nama_ketua_rt')||atur('nama_pengurus_rt'))};
     return cetak(`<div style="white-space:pre-wrap">${esc(tpl.isi).replace(/\{\{(\w+)\}\}/g,(m,k)=>esc(v[k]))}</div>`)}cetak(`<h3 style="text-align:center">SURAT PENGANTAR / KETERANGAN<br>Nomor: ${esc(r.nomor_surat)}</h3><p>Pengurus RT 13 / RW 03 Kelurahan Kricak menerangkan bahwa:</p>
 <p>Nama Lengkap: ${esc(r.nama_pemohon)}<br>Tempat / Tanggal Lahir: ${esc(r.ttl_pemohon)}<br>Jenis Kelamin: ${esc(r.jenis_kelamin)}<br>Nomor KK / NIK: ${esc(r.no_kk_atau_nik)}<br>Alamat Domisili: ${esc(r.alamat_domisili)}</p>
 <p>Yang bersangkutan benar berdomisili di lingkungan RT 13 / RW 03. Surat ini diterbitkan untuk keperluan ${esc(r.keperluan_surat)}.</p><p>Yogyakarta, ${esc(r.tanggal_terbit)}</p>
-<table><tr><td>Mengetahui, Ketua RW 03<br><br><br>(${esc(atur('nama_ketua_rw'))})</td><td>Ketua RT 13 / Sekretaris<br><br><br>(${esc(atur('nama_pengurus_rt'))})</td></tr></table>`)}
+<table><tr><td>Mengetahui, Ketua RW 03<br><br><br>(${esc(atur('nama_ketua_rw'))})</td><td>Ketua RT 13 / Sekretaris<br><br><br>(${esc((atur('nama_ketua_rt')||atur('nama_pengurus_rt')))})</td></tr></table>`)}
 
 function alokasi(){
   const f=data('Formula_Alokasi_Jimpitan').sort((a,b)=>a.diperbarui_pada?.localeCompare(b.diperbarui_pada)).pop();if(!f)return null;
@@ -284,7 +286,7 @@ const gambarSah=x=>/^data:image\/(jpeg|png);base64,/.test(x||'');
 function merek(){
   const t=S.publik?.tampil||{},baru=[...(S.publik?.info||[]).filter(x=>!lewat(x)),...agendaSlide(),...(t.slides||[]).filter(gambarSah)];
   $('#slogan').textContent=`“${t.slogan||SLOGAN}”`;
-  $('#logo').innerHTML=gambarSah(t.logo)?`<img src="${esc(t.logo)}" alt="">`:'RT<b>13</b>';
+  $('#logo').innerHTML=gambarSah(t.logo)?`<img src="${esc(t.logo)}" alt="">`:`<img src="${LOGO_KOP}" alt="">`;
   if(JSON.stringify(baru)!==JSON.stringify(slides)||!$('#slide').innerHTML){slides=baru;geser(0)}
 }
 setInterval(merek,30000); // buang undangan yang sudah lewat, juga saat luring

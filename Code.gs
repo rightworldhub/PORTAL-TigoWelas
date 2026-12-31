@@ -18,7 +18,7 @@ const SCHEMA = {
   Kategori_Kas: 'nama,jenis,subkas_tujuan',
   Formula_Alokasi_Jimpitan: 'potongan_pkk,rincian',
   Riwayat_Alokasi_Jimpitan: 'periode,total,potongan_pkk,hasil',
-  Peserta_C1: PESERTA, Kas_C1_Peduli: KAS, Kas_Peduli: KAS, Peserta_Arisan: PESERTA, Kas_Arisan: KAS,
+  Peserta_C1: PESERTA, Kas_C1_Peduli: KAS, Kas_Peduli: KAS, Kas_Tali_Asih: KAS, Setoran_Ronda: 'tanggal,periode,petugas,nominal,keterangan', Peserta_Arisan: PESERTA, Kas_Arisan: KAS,
   Kas_Sosial: KAS, Peserta_Pangrupiloyo: PESERTA, Kas_Pangrupiloyo: KAS,
   Peserta_Pepadang: PESERTA, Kas_Rukun_Pepadang: KAS, Kas_Pembangunan: KAS,
   Wajib_Ronda: PESERTA, Kas_Jimpitan: KAS,
@@ -32,14 +32,14 @@ const SCHEMA = {
 // w = boleh ubah, r = hanya baca
 const ROLE = {
   ADMIN_SEKRETARIS: { w: 'Data_Warga,Pengumuman,Notulen,Pengajuan_Surat,Template_Surat,Aspirasi_Warga', r: 'Kas_Pangrupiloyo,Kas_Rukun_Pepadang,Kas_C1_Peduli,Kas_Arisan,Kas_Jimpitan' },
-  BENDAHARA: { w: 'Kas_Utama,Rekap_Bulanan,Kategori_Kas,Formula_Alokasi_Jimpitan,Riwayat_Alokasi_Jimpitan', r: 'Kas_C1_Peduli,Kas_Peduli,Kas_Arisan,Kas_Sosial,Kas_Pangrupiloyo,Kas_Rukun_Pepadang,Kas_Pembangunan,Kas_Jimpitan,Kas_Acara,Kas_Budaya' },
+  BENDAHARA: { w: 'Kas_Utama,Rekap_Bulanan,Kategori_Kas,Formula_Alokasi_Jimpitan,Riwayat_Alokasi_Jimpitan', r: 'Kas_Tali_Asih,Setoran_Ronda,Kas_C1_Peduli,Kas_Peduli,Kas_Arisan,Kas_Sosial,Kas_Pangrupiloyo,Kas_Rukun_Pepadang,Kas_Pembangunan,Kas_Jimpitan,Kas_Acara,Kas_Budaya' },
   DIV_C1_PEDULI: { w: 'Kas_C1_Peduli,Kas_Peduli' },
   DIV_ARISAN: { w: 'Peserta_Arisan,Kas_Arisan' },
-  DIV_SOSIAL: { w: 'Kas_Sosial' },
+  DIV_SOSIAL: { w: 'Kas_Sosial,Kas_Tali_Asih' },
   DIV_PANGRUPILOYO: { w: 'Peserta_Pangrupiloyo,Kas_Pangrupiloyo' },
   DIV_RUKUN_PEPADANG: { w: 'Peserta_Pepadang,Kas_Rukun_Pepadang' },
   DIV_PEMBANGUNAN: { w: 'Kas_Pembangunan' },
-  DIV_RONDA_JIMPITAN: { w: 'Wajib_Ronda,Kas_Jimpitan', r: 'Formula_Alokasi_Jimpitan,Riwayat_Alokasi_Jimpitan' },
+  DIV_RONDA_JIMPITAN: { w: 'Wajib_Ronda,Kas_Jimpitan,Setoran_Ronda', r: 'Formula_Alokasi_Jimpitan,Riwayat_Alokasi_Jimpitan' },
   DIV_AGENDA_ACARA: { w: 'Agenda_Acara,Kas_Acara' },
   DIV_UMKM: { w: 'Data_UMKM' },
   DIV_BUDAYA: { w: 'Kas_Budaya' },
@@ -47,9 +47,10 @@ const ROLE = {
 };
 const IURAN = ['Kas_Pangrupiloyo', 'Kas_Rukun_Pepadang', 'Kas_C1_Peduli', 'Kas_Arisan', 'Kas_Jimpitan'];
 
-const ss = () => SpreadsheetApp.openById(SPREADSHEET_ID);
+let BUKU, MEMO = {};
+const ss = () => BUKU || (BUKU = SpreadsheetApp.openById(SPREADSHEET_ID));
 // kolom tambahan selalu di akhir agar data lama tidak bergeser
-const EXTRA = { Data_Warga: 'alamat,status_kependudukan,status_nikah' };
+const EXTRA = { Data_Warga: 'alamat,status_kependudukan,status_nikah,agama', Template_Surat: 'bukti,nama_berkas' };
 Object.keys(SCHEMA).filter(n => /^Kas_/.test(n)).forEach(n => EXTRA[n] = 'bukti');
 const cols = n => (SCHEMA[n] + ',' + SYS + (EXTRA[n] ? ',' + EXTRA[n] : '')).split(',');
 const now = () => new Date().toISOString();
@@ -61,10 +62,11 @@ const GAMBAR = /^(logo|slide_[1-5])$/;
 const truthy = v => String(v).toUpperCase() === 'TRUE';
 
 function rows(n) {
-  const v = ss().getSheetByName(n).getDataRange().getDisplayValues(), h = v.shift();
+  const v = (MEMO[n] || (MEMO[n] = ss().getSheetByName(n).getDataRange().getDisplayValues())).slice(), h = v.shift();
   return v.map((r, i) => { const o = { _row: i + 2 }; h.forEach((k, j) => o[k] = r[j]); return o; });
 }
 function put(n, o, row) {
+  delete MEMO[n];
   const s = ss().getSheetByName(n), line = cols(n).map(k => clean(o[k]));
   s.getRange(row || s.getLastRow() + 1, 1, 1, line.length).setNumberFormat('@').setValues([line]);
 }
@@ -76,6 +78,7 @@ const log = (u, a, d) => add('Audit_Log', { waktu: now(), username: u, aksi: a, 
 const live = n => rows(n).filter(r => !truthy(r.status_batal));
 
 function setupDatabase() {
+  MEMO = {};
   folderBukti(); // sekaligus meminta izin Google Drive
   const book = ss();
   Object.keys(SCHEMA).forEach(n => {
@@ -86,9 +89,10 @@ function setupDatabase() {
   if (!rows('Formula_Alokasi_Jimpitan').length)
     add('Formula_Alokasi_Jimpitan', { potongan_pkk: 100000, rincian: 'Sosial:30,Budaya:10,Pembangunan:40,Tali Asih:10,Empati Peduli:10' }, 'setup');
   const ada = rows('Pengaturan').map(r => r.kunci);
-  [['link_adart', ''], ['struktur_pengurus', ''], ['link_dokumentasi', ''], ['tarif_pangrupiloyo', 25000], ['tarif_pepadang', 15000], ['tarif_c1', 1000], ['tarif_arisan', 0], ['tarif_jimpitan', 0], ['nama_ketua_rw', ''], ['nama_pengurus_rt', '']]
+  [['link_adart', ''], ['struktur_pengurus', ''], ['link_dokumentasi', ''], ['tarif_pangrupiloyo', 25000], ['tarif_pepadang', 15000], ['tarif_c1', 1000], ['tarif_arisan', 0], ['tarif_jimpitan', 30000], ['nama_ketua_rw', ''], ['nama_pengurus_rt', '']]
       .filter(x => ada.indexOf(x[0]) < 0).forEach(x => add('Pengaturan', { kunci: x[0], nilai: x[1] }, 'setup'));
   rows('Pengaturan').filter(r => r.kunci === 'tarif_c1' && !Number(r.nilai)).forEach(r => { r.nilai = 1000; put('Pengaturan', r, r._row); });
+  rows('Pengaturan').filter(r => r.kunci === 'tarif_jimpitan' && !Number(r.nilai)).forEach(r => { r.nilai = 30000; put('Pengaturan', r, r._row); });
   if (!rows('Users').length) {
     const pw = Utilities.getUuid().slice(0, 12), salt = Utilities.getUuid();
     add('Users', { username: 'superadmin', password_hash: hash(pw, salt), salt: salt, nama: 'Super Admin', peran: 'SUPER_ADMIN', aktif: 'TRUE' }, 'setup');
@@ -100,8 +104,12 @@ function doPost(e) {
   let out;
   try {
     const q = JSON.parse(e.postData.contents);
-    const lock = LockService.getScriptLock(); lock.waitLock(30000);
-    try { out = route(q); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+    MEMO = {};
+    if (['publik', 'pull', 'lacak', 'bukti'].indexOf(q.action) >= 0) out = route(q);
+    else {
+      const lock = LockService.getScriptLock(); lock.waitLock(30000);
+      try { MEMO = {}; out = route(q); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+    }
   } catch (err) { out = { error: err.message }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -120,8 +128,9 @@ function route(q) {
   if (!u) return { error: 'SESI_HABIS' };
   const acc = access(u.peran);
   if (q.action === 'pull') return pull(acc);
+  if (q.action === 'alokasi') return acc.Formula_Alokasi_Jimpitan === 'w' ? salurkan(q, u) : { error: '403 FORBIDDEN' };
   if (q.action === 'bukti') {
-    if (!acc[q.sheet] || !/^Kas_/.test(q.sheet)) return { error: '403 FORBIDDEN' };
+    if (!acc[q.sheet] || !/^(Kas_|Template_Surat)/.test(q.sheet)) return { error: '403 FORBIDDEN' };
     const r = live(q.sheet).find(x => x.id === q.id);
     if (!r || !r.bukti) return { error: 'Bukti tidak ditemukan' };
     const blob = DriveApp.getFileById(r.bukti).getBlob();
@@ -152,7 +161,7 @@ function login(q) {
     c.put(k, String(n + 1), 900); log(q.username, 'LOGIN_GAGAL', ''); return { error: 'Nama pengguna atau kata sandi salah' };
   }
   const token = Utilities.getUuid(); c.put('t_' + token, u.username, 21600);
-  return { token: token, username: u.username, peran: u.peran };
+  return { token: token, username: u.username, nama: u.nama, peran: u.peran };
 }
 
 function access(peran) {
@@ -173,13 +182,14 @@ function pull(acc) {
   const need = Object.keys(acc).concat('Pengaturan');
   if (need.some(n => /^(Kas_|Peserta|Wajib)/.test(n))) need.push('Data_Warga', 'Pengaturan');
   [...new Set(need)].forEach(n => {
-    data[n] = rows(n).filter(r => !(n === 'Pengaturan' && (GAMBAR.test(r.kunci) || r.kunci === 'slogan'))).map(r => {
+    data[n] = rows(n).slice(n === 'Audit_Log' ? -200 : 0).filter(r => !(n === 'Pengaturan' && (GAMBAR.test(r.kunci) || r.kunci === 'slogan'))).map(r => {
       delete r.pin_cek_tagihan;
+      if (n === 'Data_Warga' && acc[n] !== 'w') delete r.agama;
       delete r._row; delete r.password_hash; delete r.salt;
       if (n === 'Data_Warga' && !acc[n]) { delete r.nik; delete r.pin_cek_tagihan; }
       return r;
     });
-    meta[n] = { cols: SCHEMA[n].split(',').concat(EXTRA[n] ? EXTRA[n].split(',') : []).filter(k => k !== 'pin_cek_tagihan' && k !== 'bukti').filter(k => k !== 'password_hash' && k !== 'salt'), w: acc[n] === 'w', menu: !!acc[n] };
+    meta[n] = { cols: SCHEMA[n].split(',').concat(EXTRA[n] ? EXTRA[n].split(',') : []).filter(k => k !== 'pin_cek_tagihan' && k !== 'bukti' && k !== 'nama_berkas').filter(k => k !== 'password_hash' && k !== 'salt'), w: acc[n] === 'w', menu: !!acc[n] };
   });
   return { data: data, meta: meta };
 }
@@ -197,7 +207,7 @@ function apply(it, u, acc, baru) {
   if (it.op === 'hapus' || it.op === 'tinjau') {
     if (!isSuper) { log(u.username, '403_FORBIDDEN', it.op + ' ' + n); return res(false, '403 FORBIDDEN'); }
     if (!old) return res(it.op === 'hapus', 'Data tidak ditemukan');
-    if (it.op === 'hapus') { ss().getSheetByName(n).deleteRow(old._row); log(u.username, 'HAPUS_PERMANEN', n + ' ' + old.id); return res(true); }
+    if (it.op === 'hapus') { ss().getSheetByName(n).deleteRow(old._row); delete MEMO[n]; log(u.username, 'HAPUS_PERMANEN', n + ' ' + old.id); return res(true); }
     let v = old;
     if (it.data.pakaiBaru) {
       const usul = rows('Audit_Log').filter(r => r.aksi === 'PERLU_TINJAUAN' && r.detail.indexOf(n + ' ') === 0 && r.detail.indexOf(old.id) > 0).pop();
@@ -228,9 +238,9 @@ function apply(it, u, acc, baru) {
   }
   if (old && n === 'Data_Warga' && /^9999/.test(old.no_kk) && d.no_kk !== old.no_kk)
     Object.keys(SCHEMA).filter(k => cols(k).includes('no_kk')).forEach(k => rows(k).filter(r => r.no_kk === old.no_kk && r.id !== d.id).forEach(r => { r.no_kk = d.no_kk; put(k, r, r._row); }));
-  if (lampiran && /^Kas_/.test(n) && it.op !== 'batal') {
-    const m = /^data:(image\/jpeg|image\/png|application\/pdf);base64,([A-Za-z0-9+\/=]+)$/.exec(lampiran);
-    if (!m || m[2].length > 4200000) return res(false, 'Bukti harus foto atau PDF, maksimal 3 MB');
+  if (lampiran && /^(Kas_|Template_Surat)/.test(n) && it.op !== 'batal') {
+    const m = /^data:(image\/jpeg|image\/png|application\/pdf|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+\/=]+)$/.exec(lampiran);
+    if (!m || m[2].length > 4200000) return res(false, 'Berkas harus foto, PDF, atau Word, maksimal 3 MB');
     d.bukti = folderBukti().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], n + '-' + d.tanggal + '-' + Utilities.getUuid().slice(0, 8))).getId();
   }
   if (old) { d.diubah_oleh = u.username; d.diperbarui_pada = now(); put(n, d, old._row); }
@@ -336,13 +346,21 @@ function setAktif(id, nilai) {
   if (w) { w.aktif = nilai; w.diperbarui_pada = now(); put('Data_Warga', w, w._row); }
 }
 
+function isiDuka(r) {
+  const w = rows('Data_Warga').find(x => x.id === r.kategori), muslim = w && w.agama === 'Islam';
+  const t = live('Template_Surat').filter(x => x.nama === (muslim ? 'Berita Duka Muslim' : 'Berita Duka Umum') && x.isi).pop();
+  const baku = muslim ? 'Innalillahi wa inna ilaihi raji’un. Telah berpulang ke rahmatullah {{nama}}. Semoga husnul khatimah dan diampuni segala dosanya.'
+    : 'Telah berpulang {{nama}}. Semoga mendapat tempat terbaik di sisi Tuhan Yang Maha Esa dan keluarga diberi kekuatan.';
+  return (t ? t.isi : baku).split('{{nama}}').join(r.keterangan) + '\nAlmarhum/almarhumah: anggota Rukun Pepadang RT 13.';
+}
+
 function dukaOtomatis() {
   return live('Kas_Rukun_Pepadang').filter(r => r.jenis === 'KASUS').map(r => {
     const t = new Date(r.tanggal + 'T00:00:00+07:00');
     const sampai = isNaN(t) ? '' : Utilities.formatDate(new Date(t.getTime() + 3 * 86400000), 'Asia/Jakarta', 'yyyy-MM-dd');
     return { jenis: 'Berita Duka', judul: r.keterangan, sampai: sampai, tanggal: r.tanggal, lokasi: '', is_pinned: 'TRUE',
       waktu_acara: 'Wafat ' + r.tanggal.split('-').reverse().join('-'),
-      isi: 'Innalillahi wa inna ilaihi raji’un. Telah berpulang ' + r.keterangan + '. Keluarga besar RT 13 / RW 03 turut berduka cita.' };
+      isi: isiDuka(r) };
   }).filter(x => x.sampai >= Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd'));
 }
 
@@ -352,6 +370,43 @@ function folderBukti() {
 }
 
 const punyaC1 = h => !h.status_kependudukan || /\bKK\b/i.test(h.status_kependudukan);
+
+// Salurkan jimpitan sebulan: keluar dari Kas Jimpitan, masuk ke kas tujuan sesuai formula
+const TUJUAN = { 'Sosial': 'Kas_Sosial', 'Budaya': 'Kas_Budaya', 'Pembangunan': 'Kas_Pembangunan', 'Tali Asih': 'Kas_Tali_Asih', 'Empati Peduli': 'Kas_Peduli' };
+function salurkan(q, u) {
+  const p = String(q.periode), tanda = 'alok-' + p + '-';
+  if (!/^\d{4}-\d\d$/.test(p)) return { error: 'Bulan tidak valid' };
+  if (live('Rekap_Bulanan').some(r => r.periode === p && r.status === 'TUTUP')) return { error: 'Bulan sudah tutup buku' };
+  const sudah = n => live(n).filter(r => String(r.client_tx_id).indexOf(tanda) === 0);
+  if (q.batal) {
+    Object.keys(SCHEMA).filter(n => /^Kas_|^Riwayat/.test(n)).forEach(n => sudah(n).forEach(r => { r.status_batal = 'TRUE'; r.diubah_oleh = u.username; put(n, r, r._row); }));
+    log(u.username, 'BATAL_ALOKASI', p); return { ok: true };
+  }
+  if (sudah('Kas_Jimpitan').length) return { error: 'Jimpitan bulan ini sudah disalurkan' };
+  const jumlah = l => l.reduce((s, r) => s + Number(r.nominal), 0);
+  const bayar = jumlah(live('Kas_Jimpitan').filter(r => r.periode === p && r.jenis === 'MASUK' && r.no_kk));
+  const setor = jumlah(live('Setoran_Ronda').filter(r => r.periode === p));
+  if (bayar !== setor) return { error: 'Belum cocok: bayar warga ' + bayar + ', setoran ronda ' + setor };
+  const f = live('Formula_Alokasi_Jimpitan').sort((a, b) => a.diperbarui_pada.localeCompare(b.diperbarui_pada)).pop();
+  const pkk = Number(f.potongan_pkk), sisa = bayar - pkk;
+  if (sisa <= 0) return { error: 'Total belum melebihi potongan Kas PKK ' + pkk };
+  const bagi = String(f.rincian).split(',').map(x => { const y = x.split(':'); return { nama: y[0].trim(), persen: Number(y[1]) }; });
+  const asing = bagi.find(x => !TUJUAN[x.nama]);
+  if (asing) return { error: 'Kas tujuan tidak dikenal: ' + asing.nama };
+  let habis = 0;
+  bagi.forEach((x, i) => { x.nominal = i === bagi.length - 1 ? sisa - habis : Math.round(sisa * x.persen / 100); habis += x.nominal; });
+  const tgl = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
+  const catat = (n, i, jenis, nominal, ket) => add(n, { client_tx_id: tanda + i, tanggal: tgl, periode: p, jenis: jenis, kategori: 'Alokasi Jimpitan', nominal: nominal, keterangan: ket }, u.username);
+  if (pkk > 0) catat('Kas_Jimpitan', 'pkk', 'KELUAR', pkk, 'Potongan Kas PKK ' + p);
+  if (pkk > 0) catat('Kas_Utama', 'utama', 'MASUK', pkk, 'Kas PKK dari Jimpitan ' + p);
+  bagi.filter(x => x.nominal > 0).forEach((x, i) => {
+    catat('Kas_Jimpitan', 'k' + i, 'KELUAR', x.nominal, 'Alokasi ' + x.nama + ' ' + x.persen + '%');
+    catat(TUJUAN[x.nama], 'm' + i, 'MASUK', x.nominal, 'Jimpitan ' + p + ' (' + x.persen + '%)');
+  });
+  add('Riwayat_Alokasi_Jimpitan', { client_tx_id: tanda + 'r', periode: p, total: bayar, potongan_pkk: pkk, hasil: bagi.map(x => x.nama + ':' + x.nominal).join(', ') }, u.username);
+  log(u.username, 'ALOKASI', p + ' ' + bayar);
+  return { ok: true };
+}
 
 function publik() {
   const today = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd'), month = {}, pos = {};
@@ -431,16 +486,21 @@ function tambahan() {
     let ikut = live(p[1]).filter(r => r.status === 'Aktif').map(r => r.no_kk);
     if (!ikut.length) ikut = warga.map(r => r.no_kk);
     if (p[0] === 'Iuran C1' || p[0] === 'Rukun Pepadang') { const non = live(p[1]).filter(r => r.status === 'Nonaktif').map(r => r.no_kk); ikut = warga.filter(r => p[0] !== 'Iuran C1' || punyaC1(r)).map(r => r.no_kk).filter(kk => !non.includes(kk)); }
-    const all = live(p[2]), x = { nama: p[0], lunas: 0, kurang: 0, belum: 0, masuk: 0 };
+    const all = live(p[2]), x = { nama: p[0], lunas: 0, kurang: 0, belum: 0, masuk: 0, daftar: [] };
+    const namaKK = {}; warga.forEach(r => namaKK[r.no_kk] = r.nama);
     ikut.forEach(kk => {
       const k = all.filter(r => r.no_kk === kk), sum = f => k.filter(f).reduce((s, r) => s + Number(r.nominal), 0);
       const paid = sum(r => r.jenis === 'MASUK' && (p[3] === 25000 || p[0] === 'Rukun Pepadang' || r.periode === bulan()));
       const due = p[0] === 'Rukun Pepadang' ? sum(r => r.jenis === 'TAGIHAN') : Number(p[3]) || 0;
       x.masuk += paid;
-      if (p[0] === 'Rukun Pepadang' && !due) return; if (!paid) x.belum++; else if (paid < due) x.kurang++; else x.lunas++;
+      if (p[0] === 'Rukun Pepadang' && !due) return;
+      const st = !paid ? 'belum' : paid < due ? 'kurang' : 'lunas';
+      x[st]++;
+      if (namaKK[kk]) x.daftar.push([namaKK[kk], st]);
     });
     return x;
   });
   const n = live('Notulen').sort((a, b) => b.tanggal.localeCompare(a.tanggal))[0];
-  return { kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3].map(i => set['tombol_' + i] || '') };
+  const pengurus = {}; ['nama_ketua_rt', 'nama_sekretaris', 'nama_bendahara', 'nama_ketua_rw'].forEach(k => pengurus[k] = set[k] || '');
+  return { pengurus: pengurus, kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3].map(i => set['tombol_' + i] || '') };
 }

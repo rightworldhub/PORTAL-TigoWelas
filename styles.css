@@ -105,3 +105,18 @@ nav>button small,nav>.grup>summary small{font-size:.75rem;opacity:.85;font-weigh
 .ubin>.lipat:not([open])>summary h2{height:100%;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:1rem;border-radius:14px}
 .ubin>.lipat[open]>summary::after{content:"← Kembali"}.ubin>.lipat[open] .ikon{display:inline;font-size:1.1rem;margin-right:6px}
 nav>.grup:not([open]){align-self:stretch;display:flex;flex-direction:column}nav>.grup:not([open])>summary{flex:1}
+
+#pengguna{width:100%;font-size:.85rem;color:var(--aksen);font-weight:600}
+button,summary,label.baris{touch-action:manipulation}
+.daftar>label,.kisi>.kartu{content-visibility:auto;contain-intrinsic-size:auto 80px}
+
+.dua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+.dua>details{padding:10px;text-align:center;content-visibility:visible}.dua>details>summary{list-style:none}.dua svg{width:100%;max-width:120px}
+.dua>details[open]{grid-column:1/-1}.dua ol{text-align:left;margin:6px 0 12px}
+.gulir{overflow-x:auto}.gulir table{width:100%;border-collapse:collapse;font-size:.8rem;font-variant-numeric:tabular-nums}
+.gulir th,.gulir td{border:1px solid var(--line);padding:6px 4px;text-align:right}.gulir th:first-child,.gulir td:first-child{text-align:left}.gulir th{background:var(--card)}.gulir tr.jumlah{font-weight:700}
+.ringkas{border:2px solid var(--aksen);border-radius:12px;padding:12px;text-align:center}.ringkas b{display:block;font-size:1.6rem}
+#logo{width:72px;height:72px;background:#fff}#logo img{object-fit:contain}
+#cetak .kop{display:flex;align-items:center;gap:14px;text-align:center}#cetak .kop img{width:90px;height:90px}#cetak .kop>div{flex:1}#cetak .kop b{display:block;font-size:13pt}
+#cetak .ttd{display:flex;justify-content:space-between;gap:12px;margin-top:28px;text-align:center;break-inside:avoid}#cetak footer{margin-top:24px;border-top:1px solid #000;font-size:9pt;text-align:center}
+fieldset{border:1px solid var(--line);border-radius:10px}label.pilih{display:flex;gap:10px;align-items:center;min-height:44px}label.pilih>input{width:22px;min-height:22px}label.pilih>span{flex:1}

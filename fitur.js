@@ -89,7 +89,7 @@ document.addEventListener('change',async e=>{
 render();
 
 // ===== Kartu menu berlogo =====
-const MENU_INFO={'Tampilan Akses Publik':['🏠','Halaman warga'],'Administrasi':['🗂️','Warga, surat, info'],'Bendahara':['💰','Kas dan rekap'],'Sosial & Santunan':['🤝','Sosial dan peduli'],'Arisan':['🎲','Peserta dan setoran'],'Ronda & Jimpitan':['🏮','Jaga dan jimpitan'],'Kegiatan & Pembangunan':['🏗️','Acara dan proyek'],'UMKM & Perlengkapan':['🛍️','Usaha dan inventaris'],'Sistem':['⚙️','Akun dan data'],'Pengaturan Tampilan':['🎨','Logo, slide, tautan'],'Keluar Akun':['🚪','Akhiri sesi']};
+const MENU_INFO={'Tampilan Akses Publik':['🏠','Halaman warga'],'Administrasi':['🗂️','Warga, surat, info'],'Bendahara':['💰','Kas dan rekap'],'Sosial & Santunan':['🤝','Sosial dan peduli'],'Arisan':['👛','Peserta dan setoran'],'Ronda & Jimpitan':['🏮','Jaga dan jimpitan'],'Kegiatan & Pembangunan':['🏗️','Acara dan proyek'],'UMKM & Perlengkapan':['🛍️','Usaha dan inventaris'],'Sistem':['⚙️','Akun dan data'],'Pengaturan Tampilan':['🎨','Logo, slide, tautan'],'Keluar Akun':['🚪','Akhiri sesi']};
 function hias(){
   document.querySelectorAll('#menu>button,#menu>.grup>summary').forEach(el=>{
     const t=el.textContent,i=MENU_INFO[t];
@@ -135,7 +135,7 @@ function aturTarif(){
 const _lembar2=lembar;
 lembar=function(n){
   let atas='';
-  if(n==='Kas_Peduli'&&S.cache.meta[n].w)atas=tombol('➕ Catat total perolehan',formPeduli);
+  if(false)atas=tombol('➕ Catat total perolehan',formPeduli);
   if(['Pengaturan','Kas_C1_Peduli','Kas_Arisan','Kas_Jimpitan'].includes(n)&&S.cache.meta.Pengaturan?.w)atas+=tombol('💵 Atur nominal iuran',aturTarif);
   return (atas?`<div class="alat">${atas}</div>`:'')+_lembar2(n);
 };
@@ -212,3 +212,175 @@ function daftarKeluar(n){
 const _lembar4=lembar;
 lembar=function(n){return _lembar4(n)+(/^Kas_/.test(n)?daftarKeluar(n):'')};
 render();
+
+// ===== Pemasukan semua kas, setoran ronda, penyaluran jimpitan =====
+function formUang(n,judul,isian,tambah){
+  const d=$('#dialog');d.returnValue='';
+  d.innerHTML=`<form method="dialog"><h2>${judul}</h2><label>Tanggal<input type="date" name="tanggal" value="${hari()}" required></label>${isian}<label>Jumlah (Rp)<input type="number" name="nominal" min="1" required></label><div class="aksi"><button value="ok">💾 Simpan</button><button value="batal" formnovalidate>← Kembali</button></div></form>`;
+  d.onclose=async()=>{if(d.returnValue!=='ok')return;const x=Object.fromEntries(new FormData(d.querySelector('form')));
+    await antre(n,'add',{id:uid(),...x,periode:x.tanggal.slice(0,7),...tambah})};
+  d.showModal();
+}
+const SUMBER=`<label>Sumber dana<select name="kategori"><option>Donasi warga</option><option>Sirkuler</option><option>Kotak sukarela pertemuan</option><option>Sumber lain</option></select></label><label>Keterangan<input name="keterangan" required></label>`;
+const hapus=(n,r)=>tombol('🗑️',e=>{if(e.textContent==='Yakin?')antre(n,'batal',{id:r.id},r.diperbarui_pada);else e.textContent='Yakin?'});
+function daftarMasuk(n){
+  const w=S.cache.meta[n].w,L=data(n).filter(r=>r.jenis==='MASUK'&&!r.no_kk).sort((a,b)=>String(b.tanggal).localeCompare(a.tanggal)),semua=data(n).reduce((s,r)=>s+(r.jenis==='MASUK'?1:r.jenis==='KELUAR'?-1:0)*Number(r.nominal),0);
+  return `<div class="kartu"><h2>Pemasukan lain & alokasi: ${rp(L.reduce((s,r)=>s+Number(r.nominal),0))}</h2><p><strong>Saldo kas: ${rp(semua)}</strong></p>${w?tombol('➕ Catat pemasukan',()=>formUang(n,'Catat pemasukan',SUMBER,{jenis:'MASUK',no_kk:''})):''}${L.slice(0,30).map(r=>`<div class="anggota"><span>${esc(r.keterangan)}<small> ${esc(r.tanggal)} · ${esc(r.kategori)} · ${rp(r.nominal)}</small></span>${w&&r.kategori!=='Alokasi Jimpitan'?hapus(n,r):''}</div>`).join('')}</div>`;
+}
+async function salur(batal){
+  if(S.queue.some(q=>!q.publik))return pesan('Sinkronkan dulu antrean yang belum terkirim');
+  try{await api({action:'alokasi',token:S.sesi.token,periode:F.bln,batal});pesan(batal?'Alokasi dibatalkan':'Jimpitan sudah disalurkan');await sinkron()}catch(e){pesan(e.message)}
+}
+function bayarBebas(){
+  const n='Kas_Jimpitan';
+  formUang(n,'Pembayaran warga (nominal bebas)',`<label>Kepala Keluarga<select name="no_kk" required><option value="">- pilih -</option>${kepala().map(h=>`<option value="${esc(h.no_kk)}">${esc(h.nama)}</option>`).join('')}</select></label>`,{jenis:'MASUK'});
+}
+function setoran(){
+  const m=S.cache.meta,n='Kas_Jimpitan',ini=r=>r.periode===F.bln,tot=l=>l.reduce((s,r)=>s+Number(r.nominal),0);
+  const L=data('Setoran_Ronda').filter(ini).sort((a,b)=>String(b.tanggal).localeCompare(a.tanggal)),bayar=tot(data(n).filter(r=>ini(r)&&r.jenis==='MASUK'&&r.no_kk)),setor=tot(L),beda=setor-bayar;
+  const salurTot=tot(data(n).filter(r=>ini(r)&&r.kategori==='Alokasi Jimpitan')),w=m.Setoran_Ronda?.w;
+  return `<div class="kartu"><h2>Cocokkan bulan ${F.bln}</h2><p>Bayar warga: <strong>${rp(bayar)}</strong><br>Diterima petugas ronda: <strong>${rp(setor)}</strong><br><span class="lencana ${beda?'Belum':'Lunas'}">${beda?'Selisih '+rp(Math.abs(beda))+(beda>0?', pembayaran warga belum lengkap':', setoran ronda kurang'):'Cocok'}</span></p>
+  ${m[n].w?tombol('💵 Bayar nominal lain',bayarBebas):''}${w?tombol('🏮 Catat setoran ronda',()=>formUang('Setoran_Ronda','Setoran petugas ronda','<label>Nama petugas / regu<input name="petugas" required></label>',{})):''}
+  ${m.Formula_Alokasi_Jimpitan?.w?(salurTot?`<p>Sudah disalurkan ${rp(salurTot)}${salurTot!==bayar?' (ada perubahan sesudahnya, batalkan lalu salurkan ulang)':''}</p>`+tombol('↩️ Batalkan penyaluran',e=>{if(e.textContent==='Yakin batalkan?')salur(true);else e.textContent='Yakin batalkan?'}):tombol('🔀 Salurkan sesuai formula',e=>{if(e.textContent==='Yakin salurkan?')salur(false);else e.textContent='Yakin salurkan?'})):''}
+  ${L.map(r=>`<div class="anggota"><span>${esc(r.petugas)}<small> ${esc(r.tanggal)} · ${rp(r.nominal)}</small></span>${w?hapus('Setoran_Ronda',r):''}</div>`).join('')}</div>`;
+}
+const _lembar5=lembar;
+lembar=function(n){
+  const h=_lembar5(n);
+  if(n==='Kas_Jimpitan')return h+setoran();
+  if(/^Kas_/.test(n)&&!['Kas_C1_Peduli','Kas_Utama'].includes(n))return daftarMasuk(n)+h;
+  return h;
+};
+render();
+
+// ===== Nama pengguna yang sedang masuk =====
+const _render2=render;
+render=function(){
+  _render2();
+  let el=$('#pengguna');
+  if(!el){el=document.createElement('div');el.id='pengguna';document.querySelector('header').append(el)}
+  el.hidden=!S.sesi;
+  if(S.sesi)el.textContent='👤 '+(S.sesi.nama||S.sesi.username)+' · '+S.sesi.peran.split(',').map(p=>p.trim().replace(/^DIV_/,'').replace(/_/g,' ')).join(', ');
+};
+// ===== Potongan Kas PKK bisa diatur =====
+function aturPKK(){
+  const lama=data('Formula_Alokasi_Jimpitan').sort((a,b)=>String(a.diperbarui_pada).localeCompare(b.diperbarui_pada)).pop(),d=$('#dialog');
+  if(!lama)return pesan('Formula belum tersedia, sinkronkan dulu');
+  d.returnValue='';
+  d.innerHTML=`<form method="dialog"><h2>Potongan Kas PKK per bulan</h2><label>Jumlah (Rp)<input type="number" name="potongan_pkk" min="0" step="1000" list="pkk" value="${esc(lama.potongan_pkk)}" required></label><datalist id="pkk">${[50000,75000,100000,150000,200000].map(n=>`<option value="${n}">`).join('')}</datalist><p>Berlaku untuk penyaluran berikutnya.</p><div class="aksi"><button value="ok">💾 Simpan</button><button value="batal" formnovalidate>← Kembali</button></div></form>`;
+  d.onclose=async()=>{if(d.returnValue!=='ok')return;
+    await antre('Formula_Alokasi_Jimpitan','add',{id:uid(),potongan_pkk:d.querySelector('[name=potongan_pkk]').value,rincian:lama.rincian})};
+  d.showModal();
+}
+const _lembar6=lembar;
+lembar=function(n){
+  const bisa=['Kas_Jimpitan','Formula_Alokasi_Jimpitan'].includes(n)&&S.cache.meta.Formula_Alokasi_Jimpitan?.w;
+  return (bisa?`<div class="alat">${tombol('✂️ Atur potongan Kas PKK',aturPKK)}</div>`:'')+_lembar6(n);
+};
+render();
+
+// ===== Publik: status bayar di Cek Tagihan, keuangan dalam tabel =====
+const LABEL={belum:'Belum bayar',kurang:'Kurang bayar',lunas:'Lunas'},KELAS={belum:'Belum',kurang:'Kurang',lunas:'Lunas'};
+function grafikBayar(){
+  const s=S.publik?.status||[];
+  return `<h3>Status bayar warga</h3><p>Ketuk grafik untuk melihat daftar nama.</p><div class="dua">${s.map(x=>{
+    const t=x.lunas+x.kurang+x.belum;
+    return `<details class="kartu" data-k="p${esc(x.nama)}"><summary><strong>${esc(x.nama)}</strong>${t?bulat([['Lunas',x.lunas],['Kurang',x.kurang],['Belum',x.belum]]):'<p>Belum ada tagihan</p>'}</summary>${['belum','kurang','lunas'].map(k=>{const L=(x.daftar||[]).filter(d=>d[1]===k).map(d=>d[0]).sort((a,b)=>a.localeCompare(b));return L.length?`<p class="lencana ${KELAS[k]}">${LABEL[k]}: ${L.length}</p><ol>${L.map(n=>`<li>${esc(n)}</li>`).join('')}</ol>`:''}).join('')}</details>`}).join('')||'<p>Belum ada data.</p>'}</div>`;
+}
+const angka=n=>Number(n).toLocaleString('id-ID');
+function tabelKeuangan(){
+  const kas=Object.entries(S.publik?.kas||{}),bln=[...new Set(kas.flatMap(([,o])=>Object.keys(o)))].sort();
+  if(!bln.length)return '<p>Belum ada transaksi.</p>';
+  const kini=bln.at(-1),nama=p=>new Date(p+'-01T00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+  const baris=kas.map(([n,o])=>{let awal=0;Object.entries(o).forEach(([b,v])=>{if(b<kini)awal+=v[0]-v[1]});const[m,k]=o[kini]||[0,0];return[nm(n),awal,m,k,awal+m-k]});
+  const jml=i=>baris.reduce((s,r)=>s+r[i],0);
+  let saldo=0;const riwayat=bln.map(b=>{const m=kas.reduce((s,[,o])=>s+(o[b]?.[0]||0),0),k=kas.reduce((s,[,o])=>s+(o[b]?.[1]||0),0);saldo+=m-k;return[nama(b),m,k,saldo]}).reverse();
+  return `<div class="ringkas">Uang kas sekarang<b>${rp(jml(4))}</b></div>
+  <h3>Per kas, ${nama(kini)} (Rp)</h3><div class="gulir"><table><tr><th>Kas<th>Awal<th>Masuk<th>Keluar<th>Saldo</tr>${baris.map(r=>`<tr><td>${esc(r[0])}${r.slice(1).map(v=>`<td>${angka(v)}`).join('')}</tr>`).join('')}<tr class="jumlah"><td>Jumlah${[1,2,3,4].map(i=>`<td>${angka(jml(i))}`).join('')}</tr></table></div>
+  <h3>Per bulan (Rp)</h3><div class="gulir"><table><tr><th>Bulan<th>Masuk<th>Keluar<th>Saldo</tr>${riwayat.map(r=>`<tr><td>${r[0]}${r.slice(1).map(v=>`<td>${angka(v)}`).join('')}</tr>`).join('')}</table></div>
+  <p><small>Masuk dan Keluar termasuk pemindahan antarkas, misalnya pembagian Jimpitan.</small></p>`;
+}
+const _publik3=publik;
+publik=function(){
+  const d=document.createElement('div');d.innerHTML=_publik3();
+  d.querySelector('details[data-k=bayar]')?.remove();
+  d.querySelector('details[data-k=Cek]')?.insertAdjacentHTML('beforeend',grafikBayar());
+  const u=d.querySelector('details[data-k=uang]');
+  if(u){const s=u.querySelector('summary'),grafik=[...u.childNodes].filter(x=>x!==s);
+    const g=document.createElement('details');g.dataset.k='ugrafik';g.innerHTML='<summary><strong>Lihat grafik</strong></summary>';g.append(...grafik);
+    u.insertAdjacentHTML('beforeend',tabelKeuangan());u.append(g)}
+  return d.innerHTML;
+};
+render();
+
+// ===== Kop surat, footer, dan nama pengurus =====
+const JABATAN={nama_ketua_rt:'Ketua RT 13',nama_sekretaris:'Sekretaris',nama_bendahara:'Bendahara',nama_ketua_rw:'Ketua RW 03'};
+const pejabat=k=>atur(k)||S.publik?.pengurus?.[k]||'';
+const KOP=['PENGURUS RUKUN TETANGGA 13 / RUKUN WARGA 03','KELURAHAN KRICAK, KEMANTREN TEGALREJO','KOTA YOGYAKARTA'];
+const KAKI='Sekretariat RT 13 / RW 03 Kricak, Tegalrejo, Yogyakarta 55242';
+cetak=function(html){
+  let c=$('#cetak');if(!c){c=document.createElement('div');c.id='cetak';document.body.append(c)}
+  const ttd=/Mengetahui/.test(html)?'':`<div class="ttd">${['nama_ketua_rt','nama_sekretaris','nama_bendahara'].map(k=>`<div>${JABATAN[k]}<br><br><br>( ${esc(pejabat(k)||'..................')} )</div>`).join('')}</div>`;
+  c.innerHTML=`<div class="kop"><img src="${LOGO_KOP}" alt=""><div>${KOP.map(x=>`<b>${x}</b>`).join('')}</div></div>${html}${ttd}<footer>${KAKI}</footer>`;
+  c.querySelector('img').decode().catch(()=>{}).then(()=>print());
+};
+buatPDF=function(baris){
+  const t=x=>String(x).replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/·/g,'-').replace(/[^\x20-\x7e]/g,'?').replace(/[\\()]/g,'\\$&');
+  const jpg=atob(LOGO_KOP.split(',')[1]),ttd=['',...['nama_ketua_rt','nama_sekretaris','nama_bendahara'].map(k=>`${JABATAN[k]}: ${pejabat(k)||'..................'}`)];
+  const semua=[...baris,...ttd],hal=[];for(let i=0;i<semua.length;i+=54)hal.push(semua.slice(i,i+54));
+  const teks=(f,u,x,y,s)=>`BT /${f} ${u} Tf ${x} ${y} Td (${t(s)}) Tj ET\n`;
+  const o=['<</Type/Catalog/Pages 2 0 R>>',`<</Type/Pages/Count ${hal.length}/Kids[${hal.map((_,i)=>6+i*2+' 0 R').join(' ')}]>>`,'<</Type/Font/Subtype/Type1/BaseFont/Courier>>','<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>',
+    `<</Type/XObject/Subtype/Image/Width 260/Height 260/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n${jpg}\nendstream`];
+  hal.forEach((h,i)=>{const c='q 68 0 0 68 45 756 cm /L Do Q\n'+KOP.map((x,j)=>teks('B',j?11:12,128,806-j*16,x)).join('')+'1.5 w 45 748 m 550 748 l S\n'+h.map((x,j)=>teks('F',10,50,728-j*12,x)).join('')+'0.5 w 45 50 m 550 50 l S\n'+teks('F',8,50,38,`${KAKI}  |  Hal. ${i+1}/${hal.length}`);
+    o.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R/B 4 0 R>>/XObject<</L 5 0 R>>>>/Contents ${7+i*2} 0 R>>`,`<</Length ${c.length}>>\nstream\n${c}\nendstream`)});
+  let p='%PDF-1.4\n';const at=o.map((x,i)=>{const n=p.length;p+=`${i+1} 0 obj\n${x}\nendobj\n`;return n});
+  const x=p.length;p+=`xref\n0 ${o.length+1}\n0000000000 65535 f \n${at.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${o.length+1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  return new File([Uint8Array.from(p,ch=>ch.charCodeAt(0))],'dokumen-rt13.pdf',{type:'application/pdf'});
+};
+function aturPengurus(){
+  const d=$('#dialog');d.returnValue='';
+  d.innerHTML=`<form method="dialog"><h2>Nama pengurus</h2>${Object.entries(JABATAN).map(([k,v])=>`<label>${v}<input name="${k}" value="${esc(atur(k))}"></label>`).join('')}<div class="aksi"><button value="ok">💾 Simpan</button><button value="batal">← Kembali</button></div></form>`;
+  d.onclose=async()=>{if(d.returnValue!=='ok')return;
+    for(const[k,v]of new FormData(d.querySelector('form'))){const lama=data('Pengaturan').find(r=>r.kunci===k);if((lama?.nilai||'')===v)continue;
+      await antre('Pengaturan',lama?'update':'add',{id:lama?.id||uid(),kunci:k,nilai:v},lama?.diperbarui_pada)}};
+  d.showModal();
+}
+const _tampilan2=halamanTampilan;
+halamanTampilan=function(){return `<div class="alat">${tombol('🖊️ Nama pengurus (laporan & surat)',aturPengurus)}</div>`+_tampilan2()};
+
+// ===== Template surat, undangan, berita duka: Word, PDF, gambar, atau teks =====
+PILIH.agama=['','Islam','Kristen','Katolik','Hindu','Buddha','Konghucu','Kepercayaan'];
+const JENIS=['Surat','Undangan','Berita Duka Muslim','Berita Duka Umum'];
+const MIME={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};
+function formTemplat(){
+  const d=$('#dialog');d.returnValue='';
+  d.innerHTML=`<form method="dialog"><h2>Unggah template</h2><label>Jenis<select name="nama">${JENIS.map(j=>`<option>${j}</option>`).join('')}</select></label><label>Berkas Word, PDF, gambar, atau teks (maks. 3 MB)<input type="file" name="berkas" accept=".doc,.docx,.pdf,.txt,image/jpeg,image/png" required></label><p>Teks (.txt) terisi otomatis. Word, PDF, dan gambar disimpan sebagai contoh yang bisa diunduh.</p><div class="aksi"><button value="ok">💾 Unggah</button><button value="batal" formnovalidate>← Kembali</button></div></form>`;
+  d.onclose=async()=>{if(d.returnValue!=='ok')return;
+    const fd=new FormData(d.querySelector('form')),file=fd.get('berkas'),ext=file.name.split('.').pop().toLowerCase(),isi={id:uid(),nama:fd.get('nama'),nama_berkas:file.name};
+    if(ext==='txt')isi.isi=(await file.text()).slice(0,20000);
+    else{if(!MIME[ext]||file.size>3e6)return pesan('Berkas harus Word, PDF, atau gambar, maksimal 3 MB');
+      isi.lampiran=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok('data:'+MIME[ext]+';base64,'+r.result.split(',')[1]);r.readAsDataURL(file)})}
+    await antre('Template_Surat','add',isi)};
+  d.showModal();
+}
+async function unduhTemplat(r){
+  try{let url=r.lampiran;if(!url){const x=await api({action:'bukti',token:S.sesi.token,sheet:'Template_Surat',id:r.id});url=`data:${x.mime};base64,${x.isi}`}
+    unduh(new File([await(await fetch(url)).blob()],r.nama_berkas||'template'))}catch(e){pesan(e.message)}
+}
+function halamanTemplat(){
+  const w=S.cache.meta.Template_Surat.w,L=data('Template_Surat');
+  return `<h2>Template surat, undangan, berita duka</h2>${w?tombol('📤 Unggah template',formTemplat):''}<div class="kisi">${JENIS.map(j=>`<article class="kartu"><h2>${j}</h2>${L.filter(r=>r.nama===j).map(r=>`<div class="anggota"><span>${esc(r.nama_berkas||'Teks template')}</span>${r.bukti||r.lampiran?tombol('⬇️ Unduh',()=>unduhTemplat(r)):''}${w?tombol('🗑️',e=>{if(e.textContent==='Yakin?')antre('Template_Surat','batal',{id:r.id},r.diperbarui_pada);else e.textContent='Yakin?'}):''}</div>`).join('')||'<p>Belum ada.</p>'}</article>`).join('')}</div>`;
+}
+contoh['Berita Duka Muslim']='Innalillahi wa inna ilaihi raji’un.\nTelah berpulang ke rahmatullah: (nama)\nUsia: \nDimakamkan: \nRumah duka: ';
+contoh['Berita Duka Umum']='Telah berpulang: (nama)\nSemoga mendapat tempat terbaik di sisi Tuhan Yang Maha Esa.\nUsia: \nDimakamkan: \nRumah duka: ';
+const _lembar7=lembar;
+lembar=function(n){
+  if(n==='Template_Surat')return halamanTemplat();
+  const h=document.createElement('div');h.innerHTML=_lembar7(n);
+  if(n==='Pengumuman'&&S.cache.meta[n].w){
+    const lama=[...h.querySelectorAll('[data-a]')].find(b=>b.textContent==='➕ Berita Duka');
+    if(lama)lama.outerHTML=['Berita Duka Muslim','Berita Duka Umum'].map(j=>tombol('➕ '+j,()=>form(n,{jenis:'Berita Duka',status:'TAYANG',tanggal:hari(),isi:templat(j)||contoh[j],judul:'Berita Duka'}))).join('');
+  }
+  return (n==='Pengaturan'&&S.cache.meta[n].w?`<div class="alat">${tombol('🖊️ Nama pengurus',aturPengurus)}</div>`:'')+h.innerHTML;
+};
+merek();render();
