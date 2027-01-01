@@ -72,7 +72,7 @@ async function bukaBerkas(n,judul){
 const _tampMercy=halamanTampilan;
 halamanTampilan=function(){
   const base=_tampMercy().replace(/<h2>Tombol tautan footer<\/h2>[\s\S]*$/,''),t=S.publik?.tombol||[];
-  return base+`<h2>Tombol footer (3)</h2><p>Setiap tombol bisa membuka file (PDF, gambar, atau Word) atau tautan https. Contoh: AD/ART, Jadwal Ronda, Tatib Warga.</p><div class="kisi">${[0,1,2].map(i=>{
+  return `<div class="alat">${tombol('📡 Tes koneksi server',tesKoneksi)}</div>`+base+`<h2>Tombol footer (3)</h2><p>Setiap tombol bisa membuka file (PDF, gambar, atau Word) atau tautan https. Contoh: AD/ART, Jadwal Ronda, Tatib Warga.</p><div class="kisi">${[0,1,2].map(i=>{
     const[a='',b='',c='',d='']=(t[i]||'').split('|');
     return `<article class="kartu"><h2>Tombol ${i+1}</h2><label>Nama tombol<input id="tn${i}" maxlength="24" value="${esc(a)}"></label>
     <label>Tautan https (opsional)<input id="tl${i}" value="${esc(b)}"></label>

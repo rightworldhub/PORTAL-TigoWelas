@@ -125,7 +125,13 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Buka alamat /exec di browser: harus tampil {"ok":true}. Jika tampil halaman login Google, akses deployment belum "Siapa saja".
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, pesan: 'Server RT 13 aktif', versi: 'v43' })).setMimeType(ContentService.MimeType.JSON);
+}
+
 function route(q) {
+  if (q.action === 'ping') return { ok: true, versi: 'v43' };
   if (q.action === 'publik') { const p = Object.assign(publik(), tambahan()); p.info = dukaOtomatis().concat(p.info); return p; }
   if (q.action === 'cek') return cek(q);
   if (q.action === 'cariwarga') return cariWarga(q);

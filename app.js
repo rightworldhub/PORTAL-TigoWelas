@@ -13,7 +13,20 @@ try{db=new Promise((ok,no)=>{const r=indexedDB.open('rt13',1);r.onupgradeneeded=
 const idb=async(k,v)=>{const d=await db;if(!d){if(v!==undefined)mem.set(k,v);return mem.get(k)}
   return new Promise(ok=>{const t=d.transaction('kv','readwrite'),s=t.objectStore('kv'),r=v===undefined?s.get(k):s.put(v,k);t.oncomplete=()=>ok(r.result)})};
 const simpan=k=>idb(k,S[k]);
-const api=async b=>{const r=await(await fetch(API_BASE_URL,{method:'POST',body:JSON.stringify(b)})).json();if(r.error)throw Error(r.error);return r};
+const GALAT_KONEKSI='Tidak bisa terhubung ke server. Periksa: (1) alamat di API_BASE_URL berakhiran /exec, (2) deployment Aplikasi web diatur Siapa saja, (3) internet aktif. Ketuk Tes koneksi di Pengaturan Tampilan.';
+const api=async b=>{
+  let res;
+  try{res=await fetch(API_BASE_URL,{method:'POST',body:JSON.stringify(b)})}
+  catch(e){throw Error(GALAT_KONEKSI)}
+  let r;
+  try{r=await res.json()}
+  catch(e){throw Error('Server menjawab dengan halaman yang salah. Periksa deployment: akses harus Siapa saja.')}
+  if(r.error)throw Error(r.error);
+  return r};
+async function tesKoneksi(){
+  try{const r=await api({action:'ping'});pesan('Server tersambung ✓ ('+(r.versi||'')+')')}
+  catch(e){pesan(e.message)}
+}
 const pesan=t=>{$('#pesan').textContent=t;clearTimeout(pesan.t);pesan.t=setTimeout(()=>$('#pesan').textContent='',6000)};
 
 function status(){const n=S.queue.length,el=$('#status'),t=!navigator.onLine?`Luring, ${n} antrean`:n?`Menunggu sinkronisasi: ${n} data`:'Daring';
