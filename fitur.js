@@ -142,7 +142,7 @@ lembar=function(n){
 render();
 // judul layar memakai nama iuran yang sama dengan menu
 const _hias=hias;
-hias=function(){_hias();document.querySelectorAll('#isi h2').forEach(h=>{h.textContent=h.textContent.replace(/^C1 Peduli:/,'Iuran C1:').replace(/^Kas C1 Peduli$/,'Iuran C1').replace(/^Kas Peduli$/,'Program Empati Peduli')})};
+hias=function(){_hias();document.querySelectorAll('#isi h2').forEach(h=>{if(!h.children.length)h.textContent=h.textContent.replace(/^C1 Peduli:/,'Iuran C1:').replace(/^Kas C1 Peduli$/,'Iuran C1').replace(/^Kas Peduli$/,'Program Empati Peduli')})};
 render();
 
 // ===== Rukun Pepadang: kasus kematian =====
@@ -171,7 +171,7 @@ render();
 // nama Iuran C1 di menu dan judul
 const _hias2=hias;
 hias=function(){_hias2();
-  document.querySelectorAll('#menu .aksi button,#isi h2').forEach(el=>{el.textContent=el.textContent.replace(/(Kas )?C1 Peduli/,'Iuran C1').replace(/^Peserta C1$/,'Peserta C1').replace(/^Iuran C1: /,'Iuran C1: ')})};
+  document.querySelectorAll('#menu .aksi button,#isi h2').forEach(el=>{if(el.children.length)return;const t=el.textContent.replace(/(Kas )?C1 Peduli/,'Iuran C1');if(t!==el.textContent)el.textContent=t})};
 render();
 
 // ===== Pengeluaran semua kas + bukti foto/dokumen =====
@@ -318,15 +318,22 @@ const JABATAN={nama_ketua_rt:'Ketua RT 13',nama_sekretaris:'Sekretaris',nama_ben
 const pejabat=k=>atur(k)||S.publik?.pengurus?.[k]||'';
 const KOP=['PENGURUS RUKUN TETANGGA 13 / RUKUN WARGA 03','KELURAHAN KRICAK, KEMANTREN TEGALREJO','KOTA YOGYAKARTA'];
 const KAKI='Sekretariat RT 13 / RW 03 Kricak, Tegalrejo, Yogyakarta 55242';
+// Petugas: nama pengguna yang masuk. Bendahara, Sekretaris, Admin Utama (dan publik): Ketua RT + Sekretaris
+function penanda(){
+  const peran=(S.sesi?.peran||'').split(',').map(x=>x.trim());
+  if(!S.sesi||peran.some(p=>['SUPER_ADMIN','BENDAHARA','ADMIN_SEKRETARIS'].includes(p)))
+    return ['nama_ketua_rt','nama_sekretaris'].map(k=>[JABATAN[k],pejabat(k)]);
+  return [['Petugas Input',S.sesi.nama||S.sesi.username]];
+}
 cetak=function(html){
   let c=$('#cetak');if(!c){c=document.createElement('div');c.id='cetak';document.body.append(c)}
-  const ttd=/Mengetahui/.test(html)?'':`<div class="ttd">${['nama_ketua_rt','nama_sekretaris','nama_bendahara'].map(k=>`<div>${JABATAN[k]}<br><br><br>( ${esc(pejabat(k)||'..................')} )</div>`).join('')}</div>`;
+  const ttd=/Mengetahui/.test(html)?'':`<div class="ttd">${penanda().map(([j,n])=>`<div>${j}<br><br><br>( ${esc(n||'..................')} )</div>`).join('')}</div>`;
   c.innerHTML=`<div class="kop"><img src="${LOGO_KOP}" alt=""><div>${KOP.map(x=>`<b>${x}</b>`).join('')}</div></div>${html}${ttd}<footer>${KAKI}</footer>`;
   c.querySelector('img').decode().catch(()=>{}).then(()=>print());
 };
 buatPDF=function(baris){
   const t=x=>String(x).replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/·/g,'-').replace(/[^\x20-\x7e]/g,'?').replace(/[\\()]/g,'\\$&');
-  const jpg=atob(LOGO_KOP.split(',')[1]),ttd=['',...['nama_ketua_rt','nama_sekretaris','nama_bendahara'].map(k=>`${JABATAN[k]}: ${pejabat(k)||'..................'}`)];
+  const jpg=atob(LOGO_KOP.split(',')[1]),ttd=['',...penanda().map(([j,n])=>`${j}: ${n||'..................'}`)];
   const semua=[...baris,...ttd],hal=[];for(let i=0;i<semua.length;i+=54)hal.push(semua.slice(i,i+54));
   const teks=(f,u,x,y,s)=>`BT /${f} ${u} Tf ${x} ${y} Td (${t(s)}) Tj ET\n`;
   const o=['<</Type/Catalog/Pages 2 0 R>>',`<</Type/Pages/Count ${hal.length}/Kids[${hal.map((_,i)=>6+i*2+' 0 R').join(' ')}]>>`,'<</Type/Font/Subtype/Type1/BaseFont/Courier>>','<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>',

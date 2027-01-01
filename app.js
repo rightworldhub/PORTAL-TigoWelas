@@ -26,7 +26,7 @@ async function sinkron(){
   try{
     // kiriman publik
     for(const it of S.queue.filter(q=>q.publik)){await api({action:'kirim',...it});S.queue=S.queue.filter(q=>q!==it);await simpan('queue')}
-    if(S.sesi){
+    if(S.sesi&&!S.sesi.wajib){
       const milik=S.queue.filter(q=>!q.publik&&q.username===S.sesi.username),items=milik.slice(0,40);sisa=milik.length>items.length;
       if(items.length){
         const {results}=await api({action:'sync',token:S.sesi.token,items});
@@ -35,10 +35,10 @@ async function sinkron(){
       }
     }
     // ambil data pengurus dan publik bersamaan
-    const [c,p]=await Promise.all([S.sesi?api({action:'pull',token:S.sesi.token}):null,api({action:'publik'})]);
+    const [c,p]=await Promise.all([S.sesi&&!S.sesi.wajib?api({action:'pull',token:S.sesi.token}):null,api({action:'publik'})]);
     if(c&&S.sesi){S.cache=c;await simpan('cache')}
     S.publik=p;await simpan('publik');sukses=true;
-  }catch(e){pesan(e.message==='SESI_HABIS'?'Sesi habis. Ketuk logo 2 kali untuk masuk lagi. Antrean tetap tersimpan.':e.message)}
+  }catch(e){if(e.message==='GANTI_SANDI'&&S.sesi)S.sesi.wajib=true;else pesan(e.message==='SESI_HABIS'?'Sesi habis. Ketuk logo 2 kali untuk masuk lagi. Antrean tetap tersimpan.':e.message)}
   sibuk=false;render();
   if(sukses&&(sisa||S.queue.some(q=>!awal.has(q.client_tx_id))))sinkron();
 }
@@ -341,7 +341,7 @@ async function keluar(){
 }
 function login(){
   const d=$('#dialog');
-  d.innerHTML='<form method="dialog"><h2>Masuk pengurus</h2><label>Nama pengguna<input name="username"></label><label>Kata sandi<input type="password" name="password"></label><div class="aksi"><button value="ok">Masuk</button><button value="x">Tutup</button></div></form>';
+  d.innerHTML='<form method="dialog"><h2>Masuk pengurus</h2><label>Nama pengguna<input name="username"></label><label>Kata sandi<input type="password" name="password"></label><p><small>Lupa kata sandi? Hubungi petugas (Admin Utama) RT 13 untuk reset.</small></p><div class="aksi"><button value="ok">Masuk</button><button value="x">Tutup</button></div></form>';
   d.returnValue='';
   d.onclose=async()=>{if(d.returnValue!=='ok')return;try{const s=await api({action:'login',...Object.fromEntries(new FormData(d.querySelector('form')))});
     if(S.sesi?.username!==s.username){S.cache=null;await simpan('cache')}S.sesi=s;await simpan('sesi');sentuh();kilat('✅','Berhasil masuk',1200);sinkron()
@@ -376,7 +376,7 @@ document.addEventListener('submit',async e=>{
   if(f.classList.contains('kirim')){
     const tiket='T-'+uid().slice(0,8).toUpperCase();
     S.queue.push({publik:true,client_tx_id:uid(),sheet:f.dataset.s,tiket,data:d});await simpan('queue');f.reset();status();
-    f.insertAdjacentHTML('afterend',`<p><b>Kode tiket: ${tiket}</b>. Catat untuk melacak status.</p>`);
+    f.insertAdjacentHTML('afterend',`<p><b>Sudah diterima.</b> Pengurus akan menghubungi Anda bila diperlukan.</p>`);
     if(navigator.onLine){try{const it=S.queue.at(-1);await api({action:'kirim',...it});S.queue=S.queue.filter(q=>q!==it);await simpan('queue');status()}catch{pesan('Belum terkirim, akan dicoba lagi')}}
     return;
   }

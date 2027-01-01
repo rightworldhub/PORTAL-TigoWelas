@@ -50,7 +50,7 @@ const IURAN = ['Kas_Pangrupiloyo', 'Kas_Rukun_Pepadang', 'Kas_C1_Peduli', 'Kas_A
 let BUKU, MEMO = {};
 const ss = () => BUKU || (BUKU = SpreadsheetApp.openById(SPREADSHEET_ID));
 // kolom tambahan selalu di akhir agar data lama tidak bergeser
-const EXTRA = { Data_Warga: 'alamat,status_kependudukan,status_nikah,agama', Template_Surat: 'bukti,nama_berkas' };
+const EXTRA = { Data_Warga: 'alamat,status_kependudukan,status_nikah,agama', Template_Surat: 'bukti,nama_berkas', Users: 'no_wa,wajib_ganti' };
 Object.keys(SCHEMA).filter(n => /^Kas_/.test(n)).forEach(n => EXTRA[n] = 'bukti');
 const cols = n => (SCHEMA[n] + ',' + SYS + (EXTRA[n] ? ',' + EXTRA[n] : '')).split(',');
 const now = () => new Date().toISOString();
@@ -118,16 +118,20 @@ function route(q) {
   if (q.action === 'publik') { const p = Object.assign(publik(), tambahan()); p.info = dukaOtomatis().concat(p.info); return p; }
   if (q.action === 'cek') return cek(q);
   if (q.action === 'kirim') return kirim(q);
-  if (q.action === 'lacak') {
-    const t = live('Pengajuan_Surat').concat(live('Aspirasi_Warga')).find(r => r.tiket === q.tiket);
-    return t ? { status: t.status, tanggapan: t.tanggapan, nomor: t.nomor_surat } : { error: 'Tiket tidak ditemukan' };
-  }
   if (q.action === 'login') return login(q);
   const c = CacheService.getScriptCache(), name = c.get('t_' + q.token);
   const u = name && live('Users').find(r => r.username === name && truthy(r.aktif));
   if (!u) return { error: 'SESI_HABIS' };
   const acc = access(u.peran);
+  if (u.wajib_ganti !== 'TIDAK' && q.action !== 'gantisandi') return { error: 'GANTI_SANDI' };
   if (q.action === 'pull') return pull(acc);
+  if (q.action === 'gantisandi') {
+    if (hash(q.lama, u.salt) !== u.password_hash.replace(/^'/, '')) return { error: 'Kata sandi sekarang salah' };
+    if (q.baru === q.lama) return { error: 'Kata sandi baru harus berbeda' };
+    if (String(q.baru).length < 8) return { error: 'Kata sandi baru minimal 8 karakter' };
+    u.salt = Utilities.getUuid(); u.password_hash = hash(q.baru, u.salt); u.wajib_ganti = 'TIDAK'; u.diperbarui_pada = now(); put('Users', u, u._row);
+    log(u.username, 'GANTI_SANDI', ''); return { ok: true };
+  }
   if (q.action === 'alokasi') return acc.Formula_Alokasi_Jimpitan === 'w' ? salurkan(q, u) : { error: '403 FORBIDDEN' };
   if (q.action === 'bukti') {
     if (!acc[q.sheet] || !/^(Kas_|Template_Surat)/.test(q.sheet)) return { error: '403 FORBIDDEN' };
@@ -161,7 +165,7 @@ function login(q) {
     c.put(k, String(n + 1), 900); log(q.username, 'LOGIN_GAGAL', ''); return { error: 'Nama pengguna atau kata sandi salah' };
   }
   const token = Utilities.getUuid(); c.put('t_' + token, u.username, 21600);
-  return { token: token, username: u.username, nama: u.nama, peran: u.peran };
+  return { token: token, username: u.username, nama: u.nama, peran: u.peran, wajib: u.wajib_ganti !== 'TIDAK' };
 }
 
 function access(peran) {
@@ -189,7 +193,7 @@ function pull(acc) {
       if (n === 'Data_Warga' && !acc[n]) { delete r.nik; delete r.pin_cek_tagihan; }
       return r;
     });
-    meta[n] = { cols: SCHEMA[n].split(',').concat(EXTRA[n] ? EXTRA[n].split(',') : []).filter(k => k !== 'pin_cek_tagihan' && k !== 'bukti' && k !== 'nama_berkas').filter(k => k !== 'password_hash' && k !== 'salt'), w: acc[n] === 'w', menu: !!acc[n] };
+    meta[n] = { cols: SCHEMA[n].split(',').concat(EXTRA[n] ? EXTRA[n].split(',') : []).filter(k => k !== 'pin_cek_tagihan' && k !== 'bukti' && k !== 'nama_berkas' && k !== 'wajib_ganti').filter(k => k !== 'password_hash' && k !== 'salt'), w: acc[n] === 'w', menu: !!acc[n] };
   });
   return { data: data, meta: meta };
 }
@@ -286,7 +290,7 @@ function validate(n, d, old, u) {
     const list = String(d.peran || '').split(',').filter(String);
     if (!list.length) return 'Pilih minimal satu menu atau peran';
     if (list.some(p => p !== 'SUPER_ADMIN' && !ROLE[p] && (!SCHEMA[p] || p === 'Audit_Log' || p === 'Users'))) return 'Akses tidak dikenal';
-    if (d.password) { d.salt = Utilities.getUuid(); d.password_hash = hash(d.password, d.salt); delete d.password; }
+    if (d.password) { d.salt = Utilities.getUuid(); d.password_hash = hash(d.password, d.salt); d.wajib_ganti = 'YA'; delete d.password; }
     if (!d.password_hash) return 'Kata sandi wajib diisi';
     if (live(n).some(r => r.username === d.username && r.id !== d.id)) return 'Nama pengguna sudah dipakai';
   }
@@ -502,5 +506,10 @@ function tambahan() {
   });
   const n = live('Notulen').sort((a, b) => b.tanggal.localeCompare(a.tanggal))[0];
   const pengurus = {}; ['nama_ketua_rt', 'nama_sekretaris', 'nama_bendahara', 'nama_ketua_rw'].forEach(k => pengurus[k] = set[k] || '');
-  return { pengurus: pengurus, kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3].map(i => set['tombol_' + i] || '') };
+  // hanya angka ringkasan, tanpa nama
+  const jiwa = live('Data_Warga').filter(r => String(r.aktif).toUpperCase() !== 'FALSE');
+  const hitung = f => jiwa.reduce((o, r) => { const k = f(r); o[k] = (o[k] || 0) + 1; return o; }, {});
+  const usia = r => { const t = Date.parse(r.tanggal_lahir); if (!t) return 'Belum diisi'; const u = Math.floor((Date.now() - t) / 31557600000); return u <= 5 ? '0-5' : u <= 17 ? '6-17' : u <= 40 ? '18-40' : u <= 59 ? '41-59' : '60+'; };
+  const populasi = { kk: new Set(jiwa.map(r => r.no_kk)).size, jiwa: jiwa.length, jk: hitung(r => r.jenis_kelamin || 'Belum diisi'), usia: hitung(usia), status: hitung(r => r.status_kependudukan || 'Belum diisi') };
+  return { populasi: populasi, pengurus: pengurus, kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3].map(i => set['tombol_' + i] || '') };
 }

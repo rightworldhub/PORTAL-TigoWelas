@@ -2,7 +2,9 @@
 const PERAN={SUPER_ADMIN:'Admin Utama',ADMIN_SEKRETARIS:'Sekretaris',BENDAHARA:'Bendahara',DIV_C1_PEDULI:'Petugas C1 & Empati Peduli',DIV_ARISAN:'Petugas Arisan',DIV_SOSIAL:'Petugas Sosial',DIV_PANGRUPILOYO:'Petugas Pangrupiloyo',DIV_RUKUN_PEPADANG:'Petugas Rukun Pepadang',DIV_PEMBANGUNAN:'Petugas Pembangunan',DIV_RONDA_JIMPITAN:'Petugas Ronda & Jimpitan',DIV_AGENDA_ACARA:'Petugas Agenda Acara',DIV_UMKM:'Petugas UMKM',DIV_BUDAYA:'Petugas Budaya',DIV_PERLENGKAPAN:'Petugas Perlengkapan'};
 const KATA={TRUE:'Ya',FALSE:'Tidak',MASUK:'Masuk',KELUAR:'Keluar',KASUS:'Kasus',TAGIHAN:'Tagihan',TAYANG:'Tayang',DRAF:'Draf',BUKA:'Buka',TUTUP:'Tutup',PERLU_TINJAUAN:'Perlu ditinjau',
   add:'Tambah',update:'Ubah',batal:'Batalkan',hapus:'Hapus',tinjau:'Tinjau',LOGIN_GAGAL:'Gagal masuk',HAPUS_PERMANEN:'Hapus permanen',UBAH_TAMPILAN:'Ubah tampilan',ALOKASI:'Penyaluran',BATAL_ALOKASI:'Batal penyaluran','403_FORBIDDEN':'Akses ditolak',...PERAN};
-const JUDUL={Users:'Pengguna','Audit Log':'Catatan Aktivitas','Template Surat':'Templat Surat'};
+// pilihan peran di formulir Pengguna menulis kode dengan spasi
+Object.entries(PERAN).forEach(([k,v])=>KATA[k.replace(/_/g,' ')]=v);
+const JUDUL={'Kas Peduli':'Program Empati Peduli',Users:'Pengguna','Audit Log':'Catatan Aktivitas','Template Surat':'Templat Surat'};
 const KOLOM_ID={username:'Nama pengguna',password:'Kata sandi','is kepala keluarga':'Kepala Keluarga?','is pinned':'Sematkan di atas?',nik:'NIK','no kk':'No. KK','no wa':'No. WA','no kk atau nik':'No. KK atau NIK','ttl pemohon':'Tempat/tanggal lahir','subkas tujuan':'Kas tujuan','potongan pkk':'Potongan Kas PKK',rincian:'Pembagian (persen)',lpj:'Laporan pertanggungjawaban','kasus id':'Kode kasus','nomor surat':'Nomor surat',tampil:'Tampilkan ke publik?',hasil:'Hasil pembagian',detail:'Rincian',aksi:'Tindakan'};
 const rapi=t=>KOLOM_ID[t]||t.charAt(0).toUpperCase()+t.slice(1);
 function terjemah(simpul){
@@ -25,17 +27,28 @@ function sisir(akar){
   const w=document.createTreeWalker(akar,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))terjemah(n);
 }
 new MutationObserver(daftar=>daftar.forEach(m=>m.type==='characterData'?terjemah(m.target):m.addedNodes.forEach(sisir))).observe(document.body,{childList:true,subtree:true,characterData:true});
-// peran dipilih dengan centang, tanpa mengetik kode
-const _form3=form;
-form=function(n,awal={},op='add'){
-  _form3(n,awal,op);
-  const el=$('#dialog [name=peran]');if(n!=='Users'||!el)return;
-  const punya=el.value.split(',').map(x=>x.trim()),kotak=document.createElement('fieldset');
-  kotak.innerHTML='<legend>Peran (boleh lebih dari satu)</legend>'+Object.entries(PERAN).map(([k,v])=>`<label class="pilih"><input type="checkbox" value="${k}" ${punya.includes(k)?'checked':''}> <span>${v}</span></label>`).join('');
-  el.type='hidden';el.hidden=true;const lbl=el.closest('label');lbl.after(kotak);lbl.hidden=true;
-  kotak.onchange=()=>el.value=[...kotak.querySelectorAll('input:checked')].map(x=>x.value).join(',');
-};
 const _render9=render;
 render=function(){_render9();const el=$('#pengguna');
   if(el&&S.sesi)el.textContent='👤 '+(S.sesi.nama||S.sesi.username)+' · '+S.sesi.peran.split(',').map(p=>PERAN[p.trim()]||p).join(', ')};
 render();sisir(document.body);
+
+// ===== Tombol keluar di header, halaman publik buka/tutup =====
+let lihatPublik=false;
+document.addEventListener('click',e=>{const b=e.target.closest('#menu>button');if(b&&b.textContent.includes('Tampilan Akses Publik'))lihatPublik=!lihatPublik},true);
+const _render10=render;
+render=function(){
+  _render10();
+  if(!S.sesi)lihatPublik=false;
+  const sembunyi=!!S.sesi&&halaman==='publik'&&!lihatPublik;
+  $('#hero').hidden=halaman!=='publik'||sembunyi;$('#isi').hidden=sembunyi;
+  document.querySelectorAll('#menu>button').forEach(b=>{
+    if(b.textContent.includes('Keluar Akun'))b.remove();
+    else if(b.textContent.includes('Tampilan Akses Publik')){
+      b.classList.toggle('aktif',halaman==='publik'&&lihatPublik);b.setAttribute('aria-expanded',halaman==='publik'&&lihatPublik);
+      const k=b.querySelector('small');if(k)k.textContent=lihatPublik?'Ketuk untuk sembunyikan':'Ketuk untuk tampilkan';
+    }
+  });
+  const el=$('#pengguna');
+  if(S.sesi&&el){const t=document.createElement('button');t.id='keluar';t.type='button';t.title='Keluar akun';t.setAttribute('aria-label','Keluar akun');t.textContent='🚪';t.onclick=keluar;el.append(t)}
+};
+render();
