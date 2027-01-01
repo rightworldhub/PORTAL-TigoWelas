@@ -149,7 +149,7 @@ function surat(r){
     return cetak(`<div style="white-space:pre-wrap">${esc(tpl.isi).replace(/\{\{(\w+)\}\}/g,(m,k)=>esc(v[k]))}</div>`)}cetak(`<h3 style="text-align:center">SURAT PENGANTAR / KETERANGAN<br>Nomor: ${esc(r.nomor_surat)}</h3><p>Pengurus RT 13 / RW 03 Kelurahan Kricak menerangkan bahwa:</p>
 <p>Nama Lengkap: ${esc(r.nama_pemohon)}<br>Tempat / Tanggal Lahir: ${esc(r.ttl_pemohon)}<br>Jenis Kelamin: ${esc(r.jenis_kelamin)}<br>Nomor KK / NIK: ${esc(r.no_kk_atau_nik)}<br>Alamat Domisili: ${esc(r.alamat_domisili)}</p>
 <p>Yang bersangkutan benar berdomisili di lingkungan RT 13 / RW 03. Surat ini diterbitkan untuk keperluan ${esc(r.keperluan_surat)}.</p><p>Yogyakarta, ${esc(r.tanggal_terbit)}</p>
-<table><tr><td>Mengetahui, Ketua RW 03<br><br><br>(${esc(atur('nama_ketua_rw'))})</td><td>Ketua RT 13 / Sekretaris<br><br><br>(${esc((atur('nama_ketua_rt')||atur('nama_pengurus_rt')))})</td></tr></table>`)}
+<div class="ttd"><div>Mengetahui,<br>Ketua RT 13<br><br><br>( ${esc(atur('nama_ketua_rt')||atur('nama_pengurus_rt'))} )</div><div><br>Sekretaris<br><br><br>( ${esc(atur('nama_sekretaris'))} )</div></div>`)}
 
 function alokasi(){
   const f=data('Formula_Alokasi_Jimpitan').sort((a,b)=>a.diperbarui_pada?.localeCompare(b.diperbarui_pada)).pop();if(!f)return null;

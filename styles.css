@@ -132,3 +132,8 @@ button,summary,label.baris{touch-action:manipulation}
 /* ikon besar, teks kecil */
 .ubin>.lipat:not([open])>summary h2{font-size:.82rem;min-height:116px;gap:6px}.ubin>.lipat:not([open]) .ikon{font-size:3.2rem;margin:0;line-height:1.15}
 #menu>button:first-child .ikon{font-size:3.2rem;line-height:1.15}#menu>button:first-child b{font-size:.82rem}
+
+div.baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}div.baris>span{flex:1}div.baris small{display:block;opacity:.75}div.baris.sudah{border-color:var(--ok)}
+.isi-bayar{display:flex;gap:8px;width:100%;flex-wrap:wrap}.isi-bayar input{flex:1;min-width:0;width:100px}
+.tgl{text-align:right;margin:20px 0 0}
+#menu .ikon svg{display:inline-block;vertical-align:middle}

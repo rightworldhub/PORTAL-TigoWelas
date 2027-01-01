@@ -105,7 +105,7 @@ function doPost(e) {
   try {
     const q = JSON.parse(e.postData.contents);
     MEMO = {};
-    if (['publik', 'pull', 'lacak', 'bukti'].indexOf(q.action) >= 0) out = route(q);
+    if (['publik', 'pull', 'lacak', 'bukti', 'cariwarga'].indexOf(q.action) >= 0) out = route(q);
     else {
       const lock = LockService.getScriptLock(); lock.waitLock(30000);
       try { MEMO = {}; out = route(q); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
@@ -117,6 +117,7 @@ function doPost(e) {
 function route(q) {
   if (q.action === 'publik') { const p = Object.assign(publik(), tambahan()); p.info = dukaOtomatis().concat(p.info); return p; }
   if (q.action === 'cek') return cek(q);
+  if (q.action === 'cariwarga') return cariWarga(q);
   if (q.action === 'kirim') return kirim(q);
   if (q.action === 'login') return login(q);
   const c = CacheService.getScriptCache(), name = c.get('t_' + q.token);
@@ -195,7 +196,9 @@ function pull(acc) {
     });
     meta[n] = { cols: SCHEMA[n].split(',').concat(EXTRA[n] ? EXTRA[n].split(',') : []).filter(k => k !== 'pin_cek_tagihan' && k !== 'bukti' && k !== 'nama_berkas' && k !== 'wajib_ganti').filter(k => k !== 'password_hash' && k !== 'salt'), w: acc[n] === 'w', menu: !!acc[n] };
   });
-  return { data: data, meta: meta };
+  const petugas = {};
+  live('Users').filter(r => truthy(r.aktif)).forEach(r => String(r.peran).split(',').forEach(p => { p = p.trim(); if (p && !petugas[p]) petugas[p] = r.nama || r.username; }));
+  return { data: data, meta: meta, petugas: petugas };
 }
 
 // it = {client_tx_id, sheet, op:'add'|'update'|'batal', data, base, username}
@@ -410,6 +413,16 @@ function salurkan(q, u) {
   add('Riwayat_Alokasi_Jimpitan', { client_tx_id: tanda + 'r', periode: p, total: bayar, potongan_pkk: pkk, hasil: bagi.map(x => x.nama + ':' + x.nominal).join(', ') }, u.username);
   log(u.username, 'ALOKASI', p + ' ' + bayar);
   return { ok: true };
+}
+
+// publik: hanya nama dan alamat
+function cariWarga(q) {
+  const t = String(q.kata || '').trim().toLowerCase(), nomor = /^\d{1,5}$/.test(t);
+  if (!nomor && t.length < 3) return { error: 'Ketik minimal 3 huruf nama atau nomor rumah' };
+  const cocok = live('Data_Warga').filter(r => String(r.aktif).toUpperCase() !== 'FALSE' && (nomor
+    ? ((String(r.alamat).replace(/\s*RT\s*\d+.*$/i, '').match(/\d+/g) || []).indexOf(t) >= 0)
+    : r.nama.toLowerCase().indexOf(t) >= 0));
+  return { hasil: cocok.slice(0, 20).map(r => ({ nama: r.nama, alamat: r.alamat })), lebih: cocok.length > 20 };
 }
 
 function publik() {
