@@ -333,7 +333,7 @@ cetak=function(html){
 };
 buatPDF=function(baris){
   const t=x=>String(x).replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/·/g,'-').replace(/[^\x20-\x7e]/g,'?').replace(/[\\()]/g,'\\$&');
-  const jpg=atob(LOGO_KOP.split(',')[1]),ttd=['',...penanda().map(([j,n])=>`${j}: ${n||'..................'}`)];
+  const jpg=atob(LOGO_KOP.split(',')[1]),ttd=['',...penanda().map(([j,n])=>' '.repeat(44)+`${j}: ${n||'..................'}`)];
   const semua=[...baris,...ttd],hal=[];for(let i=0;i<semua.length;i+=54)hal.push(semua.slice(i,i+54));
   const teks=(f,u,x,y,s)=>`BT /${f} ${u} Tf ${x} ${y} Td (${t(s)}) Tj ET\n`;
   const o=['<</Type/Catalog/Pages 2 0 R>>',`<</Type/Pages/Count ${hal.length}/Kids[${hal.map((_,i)=>6+i*2+' 0 R').join(' ')}]>>`,'<</Type/Font/Subtype/Type1/BaseFont/Courier>>','<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold>>',

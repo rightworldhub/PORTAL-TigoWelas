@@ -152,3 +152,49 @@ div.baris{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 1
 #muat{position:fixed;inset:0;z-index:18;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #muat img{width:120px;height:120px;border-radius:50%;background:#fff;animation:putar 1.4s ease-in-out infinite}
 @keyframes putar{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}
+
+/* v37 */
+.tema{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tema button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:1.25rem;display:inline-flex;align-items:center;justify-content:center}
+.tema button.aktif{outline:3px solid var(--aksen);outline-offset:2px}
+#kalender{padding:5px 8px;margin-top:8px;border-radius:10px}
+#kalender .atas{gap:4px}#k-hari{font-size:.8rem}
+.langit{width:48px}.langit svg{width:48px}.langit small{font-size:.5rem}
+#analog{width:48px;height:48px}
+.tiga{margin-top:4px}.tiga>div{padding:3px 1px 0}.tiga small{font-size:.5rem}.tiga b{font-size:1rem}.tiga span{font-size:.6rem}
+#slide{overflow:hidden}
+.slayd{position:absolute;inset:0;animation:.55s ease-out both}
+.slayd.dari-kanan{animation-name:masukKanan}.slayd.dari-kiri{animation-name:masukKiri}
+@keyframes masukKanan{from{transform:translateX(100%);opacity:.3}to{transform:none;opacity:1}}
+@keyframes masukKiri{from{transform:translateX(-100%);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.slayd{animation:none}}
+.alat{gap:10px;align-items:center}
+.alat>button,.aksi button,.anggota button{min-height:44px;font-weight:600}
+.anggota{gap:8px}
+#cetak .ttd,.kertas .ttd{display:flex;justify-content:flex-end;gap:24px}
+#cetak .ttd>div,.kertas .ttd>div{width:200px}
+/* tombol tema & pilihan */
+.tema-btn{margin-left:auto;width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:1.2rem;display:inline-flex;align-items:center;justify-content:center}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:6px 10px}
+label.pilih{display:flex;gap:10px;align-items:center;min-height:44px;margin:0}label.pilih>input{width:22px;min-height:22px;flex:none}label.pilih>span{flex:1}
+
+/* ===== v42: header kecil & terkunci; kartu waktu satu baris (matahari | tanggal | jam) ===== */
+body{padding-top:66px}
+header{position:fixed;top:0;left:0;right:0;z-index:8;margin:0;padding:6px 12px;gap:8px;background:var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.12);align-items:center}
+header h1{font-size:.98rem;line-height:1.2}
+header small{display:none}
+#logo{width:40px!important;height:40px!important;font-size:.62rem}
+#status{margin-left:0}
+#pengguna{font-size:.72rem;margin-top:-2px}
+#pengguna button{width:30px!important;height:30px!important;min-height:30px!important}
+body.penuh header,body:has(.lipat[open]) header{display:none}
+#kalender{display:grid;grid-template-columns:58px minmax(0,1fr) 58px;grid-template-rows:auto auto;align-items:center;gap:2px 8px;padding:6px 8px}
+#kalender .atas{display:contents}
+#kalender .langit{grid-column:1;grid-row:1/3;width:58px}
+#kalender .langit svg{width:58px}
+#kalender .langit small{font-size:.5rem}
+#k-hari{grid-column:2;grid-row:1;text-align:center;font-size:.9rem;white-space:nowrap}
+#kalender .jam{grid-column:3;grid-row:1/3;flex:none}
+#analog{width:52px;height:52px}
+#kalender .tiga{grid-column:2;grid-row:2;margin:0;border-top:1px solid var(--line);padding-top:3px}
+#pengguna{cursor:pointer}

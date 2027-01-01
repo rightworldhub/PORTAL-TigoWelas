@@ -22,7 +22,7 @@ function status(){const n=S.queue.length,el=$('#status'),t=!navigator.onLine?`Lu
 let sibuk=false;
 async function sinkron(){
   if(sibuk||!navigator.onLine||!API_BASE_URL.startsWith('http'))return;sibuk=true;
-  const awal=new Set(S.queue.map(q=>q.client_tx_id));let sukses=false,sisa=false;
+  const awal=new Set(S.queue.map(q=>q.client_tx_id));let sukses=false,sisa=false,berubah=false;
   try{
     // kiriman publik
     for(const it of S.queue.filter(q=>q.publik)){await api({action:'kirim',...it});S.queue=S.queue.filter(q=>q!==it);await simpan('queue')}
@@ -30,16 +30,16 @@ async function sinkron(){
       const milik=S.queue.filter(q=>!q.publik&&q.username===S.sesi.username),items=milik.slice(0,40);sisa=milik.length>items.length;
       if(items.length){
         const {results}=await api({action:'sync',token:S.sesi.token,items});
-        const ids=results.map(r=>r.client_tx_id);S.queue=S.queue.filter(q=>!ids.includes(q.client_tx_id));await simpan('queue');
+        berubah=true;const ids=results.map(r=>r.client_tx_id);S.queue=S.queue.filter(q=>!ids.includes(q.client_tx_id));await simpan('queue');
         const gagal=results.filter(r=>!r.ok);if(gagal.length)pesan('Ditolak: '+gagal.map(g=>g.msg).join('; '));
       }
     }
     // ambil data pengurus dan publik bersamaan
     const [c,p]=await Promise.all([S.sesi&&!S.sesi.wajib?api({action:'pull',token:S.sesi.token}):null,api({action:'publik'})]);
-    if(c&&S.sesi){S.cache=c;await simpan('cache')}
-    S.publik=p;await simpan('publik');sukses=true;
+    if(c&&S.sesi){if(JSON.stringify(c)!==JSON.stringify(S.cache))berubah=true;S.cache=c;await simpan('cache')}
+    if(JSON.stringify(p)!==JSON.stringify(S.publik))berubah=true;S.publik=p;await simpan('publik');sukses=true;
   }catch(e){if(e.message==='GANTI_SANDI'&&S.sesi)S.sesi.wajib=true;else pesan(e.message==='SESI_HABIS'?'Sesi habis. Ketuk logo 2 kali untuk masuk lagi. Antrean tetap tersimpan.':e.message)}
-  sibuk=false;render();
+  sibuk=false;status();if(berubah||!S.cache)render();
   if(sukses&&(sisa||S.queue.some(q=>!awal.has(q.client_tx_id))))sinkron();
 }
 

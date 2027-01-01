@@ -25,7 +25,7 @@ centang=function(n){
   if(n!=='Kas_Rukun_Pepadang')h+=`<input id="bln" type="month" value="${F.bln}" aria-label="Bulan">`;
   h+=tombol('Rincian & laporan',()=>{rinci=true;render()})+`</div><p><strong>Lunas ${jml('Lunas')} dari ${semua.length} KK</strong>${tarif?` · ${jimpit?'minimal ':''}${rp(tarif)}`:' · isi nominal iuran dulu'}</p><div class="daftar">`;
   h+=L.map(({h:k,st})=>{
-    const lunas=st.s==='Lunas',kurang=Math.max(0,(st.due||0)-st.paid),info=`<span>${esc(k.nama)}<small>${samar(k.no_kk)}${st.paid?' · dibayar '+rp(st.paid):''}${!lunas&&kurang?' · kurang '+rp(kurang):''}${st.luring?' · belum terkirim':''}</small></span>`;
+    const lunas=st.s==='Lunas',kurang=Math.max(0,(st.due||0)-st.paid),info=`<span>${esc(k.nama)}<small>${samar(k.no_kk)}${st.paid?' · dibayar '+rp(st.paid):''}${!lunas&&kurang?' · kurang '+rp(kurang):''}${jimpit&&st.paid>tarif?' · bayar lebih '+rp(st.paid-tarif):''}${jimpit&&!lunas&&st.paid?' · belum lunas':''}${st.luring?' · belum terkirim':''}</small></span>`;
     if(!jimpit){const i=aksi.push(el=>bayar(n,k,kurang,el))-1;
       return `<label class="baris ${lunas?'sudah':''}"><input type="checkbox" data-bayar="${i}" ${lunas?'checked':''} ${m.w&&(lunas||kurang)?'':'disabled'}>${info}</label>`}
     const catat=tombol('Catat',b=>{const v=Number(b.parentElement.querySelector('input').value);if(!Number.isInteger(v)||v<=0)return pesan('Isi jumlah yang dibayar');
@@ -54,7 +54,7 @@ cetak=function(html){
   _cetak13(html.includes('class="ttd"')?html.replace('<div class="ttd">',tgl+'<div class="ttd">'):html+tgl);
 };
 const _buat13=buatPDF;
-buatPDF=function(b){return _buat13([...b,'',waktuCetak()])};
+buatPDF=function(b){return _buat13([...b,'',' '.repeat(44)+waktuCetak()])};
 render();
 
 // ===== Ikon kartu Ronda: kentongan dan uang 2000 (ilustrasi buatan sendiri) =====
@@ -177,3 +177,35 @@ sinkron=async function(){
   try{await _sinkron();while((sibuk||Date.now()-mulai<1600)&&Date.now()-mulai<25000)await new Promise(r=>setTimeout(r,200))}
   finally{k.remove();baruMasuk=false}
 };
+
+// ===== Penyaluran jimpitan berjeda dua bulan =====
+const JEDA_ALOKASI=2; // uang terkumpul bulan N dibagi pada bulan N+2
+function bulanSumber(b){const[y,m]=b.split('-').map(Number);const d=new Date(Date.UTC(y,m-1-JEDA_ALOKASI,1));return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')}
+const namaBulan=b=>new Date(b+'-01T00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+function setoran(){
+  const m=S.cache.meta,n='Kas_Jimpitan',src=bulanSumber(F.bln),tot=l=>l.reduce((s,r)=>s+Number(r.nominal),0);
+  const L=data('Setoran_Ronda').filter(r=>r.periode===src).sort((a,b)=>String(b.tanggal).localeCompare(a.tanggal));
+  const bayar=tot(data(n).filter(r=>r.periode===src&&r.jenis==='MASUK'&&r.no_kk)),setor=tot(L),beda=setor-bayar;
+  const salurTot=tot(data(n).filter(r=>r.periode===F.bln&&r.kategori==='Alokasi Jimpitan')),w=m.Setoran_Ronda?.w;
+  return `<div class="kartu"><h2>Penyaluran bulan ${namaBulan(F.bln)}</h2><p>Yang dibagi adalah uang yang terkumpul bulan <strong>${namaBulan(src)}</strong>.</p>
+  <p>Bayar warga: <strong>${rp(bayar)}</strong><br>Setoran petugas ronda: <strong>${rp(setor)}</strong><br><span class="lencana ${beda?'Belum':'Lunas'}">${beda?'Selisih '+rp(Math.abs(beda))+(beda>0?', pembayaran warga belum lengkap':', setoran ronda kurang'):'Cocok'}</span></p>
+  ${m[n].w?tombol('💵 Bayar nominal lain',bayarBebas):''}${w?tombol('🏮 Catat setoran ronda',()=>formUang('Setoran_Ronda','Setoran petugas ronda',('<label>Kelompok hari<select name="petugas" required>'+['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'].map(x=>`<option value="Kelompok ${x}">Kelompok ${x}</option>`).join('')+'</select></label>'),{})):''}
+  ${m.Formula_Alokasi_Jimpitan?.w?(salurTot?`<p>Sudah disalurkan ${rp(salurTot)}</p>`+tombol('↩️ Batalkan penyaluran',e=>{if(e.textContent==='Yakin batalkan?')salur(true);else e.textContent='Yakin batalkan?'}):tombol('🔀 Salurkan sesuai formula',e=>{if(e.textContent==='Yakin salurkan?')salur(false);else e.textContent='Yakin salurkan?'})):''}
+  ${L.map(r=>`<div class="anggota"><span>${esc(r.petugas)}<small> ${esc(r.tanggal)} · ${rp(r.nominal)}</small></span>${w?hapus('Setoran_Ronda',r):''}</div>`).join('')}</div>`;
+}
+
+// ===== Ikon kartu: Bendahara (Rp), Kegiatan (gunungan, helm, palu, obeng), UMKM (tenda, kursi, piring, gelas) =====
+MENU_INFO['Bendahara'][0]='<svg viewBox="0 0 96 64" width="84" height="56" role="img" aria-label="Rupiah"><circle cx="48" cy="32" r="27" fill="#e9b949" stroke="#6b4a0c" stroke-width="3"/><circle cx="48" cy="32" r="21" fill="none" stroke="#6b4a0c" stroke-width="1.4" stroke-dasharray="3 2"/><text x="48" y="41" font-size="22" font-weight="700" text-anchor="middle" font-family="Georgia,serif" fill="#3a2705">Rp</text></svg>';
+MENU_INFO['Kegiatan & Pembangunan'][0]='<svg viewBox="0 0 96 64" width="84" height="56" role="img" aria-label="Gunungan, helm, palu, dan obeng"><path d="M18 4C26 16 30 30 28 44C26 54 22 58 18 60C14 58 10 54 8 44C6 30 10 16 18 4Z" fill="#7b4a1d" stroke="#2e1a07" stroke-width="1.6"/><path d="M18 14C22 24 23 34 22 44C21 50 20 54 18 56C16 54 15 50 14 44C13 34 14 24 18 14Z" fill="#e2b24e"/><ellipse cx="18" cy="30" rx="3" ry="6" fill="#2e1a07"/><path d="M38 34A14 14 0 0 1 66 34Z" fill="#ffd21f" stroke="#7a5b00" stroke-width="1.6"/><rect x="34" y="33" width="36" height="5" rx="2.5" fill="#f0b400" stroke="#7a5b00" stroke-width="1.2"/><g transform="rotate(-40 60 50)"><rect x="57" y="28" width="5" height="26" rx="2" fill="#9a6a3a"/><rect x="50" y="20" width="19" height="10" rx="2" fill="#6c7277"/></g><g transform="rotate(30 80 52)"><rect x="77" y="34" width="7" height="12" rx="3" fill="#d23a2e"/><rect x="79.5" y="45" width="2" height="15" fill="#aeb6bd"/></g></svg>';
+MENU_INFO['UMKM & Perlengkapan'][0]='<svg viewBox="0 0 96 64" width="84" height="56" role="img" aria-label="Tenda, kursi, piring, dan gelas"><path d="M2 54L22 12L42 54Z" fill="#d9485a" stroke="#5a1520" stroke-width="1.5"/><path d="M22 12L30 54H22Z" fill="#ffffff" opacity=".85"/><path d="M0 54H44" stroke="#5a1520" stroke-width="2"/><rect x="47" y="26" width="3" height="28" fill="#6b4a2a"/><rect x="47" y="30" width="13" height="3" rx="1" fill="#9aa2a8"/><rect x="60" y="30" width="3" height="24" fill="#9aa2a8"/><ellipse cx="74" cy="46" rx="11" ry="5" fill="#f4f6f8" stroke="#8b949c" stroke-width="1.4"/><ellipse cx="74" cy="45" rx="6" ry="2.5" fill="none" stroke="#c9d0d6"/><path d="M89 30H96L94 52H91Z" fill="#cfe8f5" stroke="#5f8ea6" stroke-width="1.4"/></svg>';
+
+// ===== Slide bergeser bergantian kanan dan kiri =====
+let arahSlide=1;
+const _geser14=geser;
+geser=function(i){_geser14(i);arahSlide=-arahSlide;const el=$('#slide');if(!el.firstElementChild)return;
+  const w=document.createElement('div');w.className='slayd '+(arahSlide>0?'dari-kanan':'dari-kiri');while(el.firstChild)w.append(el.firstChild);el.append(w)};
+
+// ===== Kas Jimpitan & Setoran Ronda: tanpa tombol Tambah data =====
+const _lembarSiap=lembar;
+lembar=function(n){let h=_lembarSiap(n);if(n==='Setoran_Ronda'||n==='Kas_Jimpitan')h=h.replace(/<button[^>]*>Tambah data<\/button>/g,'');return h};
+render();

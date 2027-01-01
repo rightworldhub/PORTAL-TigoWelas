@@ -100,15 +100,26 @@ function setupDatabase() {
   }
 }
 
+// Baca yang jarang berubah disimpan sementara; setiap tulisan menaikkan nomor versi
+const BACA_SAJA = ['publik', 'pull', 'lacak', 'bukti', 'cariwarga', 'berkas', 'cek'];
+function versiData(cache) { let v = cache.get('ver'); if (!v) { v = Utilities.getUuid(); cache.put('ver', v, 21600); } return v; }
 function doPost(e) {
   let out;
   try {
-    const q = JSON.parse(e.postData.contents);
+    const q = JSON.parse(e.postData.contents), cache = CacheService.getScriptCache();
+    if (q.action === 'publik') {
+      const hit = cache.get('publik_' + versiData(cache));
+      if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    }
     MEMO = {};
-    if (['publik', 'pull', 'lacak', 'bukti', 'cariwarga'].indexOf(q.action) >= 0) out = route(q);
+    if (BACA_SAJA.indexOf(q.action) >= 0) out = route(q);
     else {
       const lock = LockService.getScriptLock(); lock.waitLock(30000);
       try { MEMO = {}; out = route(q); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+      if (!out || !out.error) cache.put('ver', Utilities.getUuid(), 21600);
+    }
+    if (q.action === 'publik' && out && !out.error) {
+      try { cache.put('publik_' + versiData(cache), JSON.stringify(out), 120); } catch (err) {}
     }
   } catch (err) { out = { error: err.message }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
@@ -118,6 +129,7 @@ function route(q) {
   if (q.action === 'publik') { const p = Object.assign(publik(), tambahan()); p.info = dukaOtomatis().concat(p.info); return p; }
   if (q.action === 'cek') return cek(q);
   if (q.action === 'cariwarga') return cariWarga(q);
+  if (q.action === 'berkas') return berkasPublik(q);
   if (q.action === 'kirim') return kirim(q);
   if (q.action === 'login') return login(q);
   const c = CacheService.getScriptCache(), name = c.get('t_' + q.token);
@@ -126,6 +138,8 @@ function route(q) {
   const acc = access(u.peran);
   if (u.wajib_ganti !== 'TIDAK' && q.action !== 'gantisandi') return { error: 'GANTI_SANDI' };
   if (q.action === 'pull') return pull(acc);
+  if (q.action === 'profil') return ubahProfil(q, u);
+  if (q.action === 'tombolberkas') return tombolBerkas(q, u);
   if (q.action === 'gantisandi') {
     if (hash(q.lama, u.salt) !== u.password_hash.replace(/^'/, '')) return { error: 'Kata sandi sekarang salah' };
     if (q.baru === q.lama) return { error: 'Kata sandi baru harus berbeda' };
@@ -378,6 +392,10 @@ function folderBukti() {
 
 const punyaC1 = h => !h.status_kependudukan || /\bKK\b/i.test(h.status_kependudukan);
 
+// Uang yang terkumpul bulan N dibagi pada bulan N + JEDA_ALOKASI
+const JEDA_ALOKASI = 2;
+function mundur(b, n) { const [y, m] = b.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - n, 1)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
+
 // Salurkan jimpitan sebulan: keluar dari Kas Jimpitan, masuk ke kas tujuan sesuai formula
 const TUJUAN = { 'Sosial': 'Kas_Sosial', 'Budaya': 'Kas_Budaya', 'Pembangunan': 'Kas_Pembangunan', 'Tali Asih': 'Kas_Tali_Asih', 'Empati Peduli': 'Kas_Peduli' };
 function salurkan(q, u) {
@@ -391,8 +409,9 @@ function salurkan(q, u) {
   }
   if (sudah('Kas_Jimpitan').length) return { error: 'Jimpitan bulan ini sudah disalurkan' };
   const jumlah = l => l.reduce((s, r) => s + Number(r.nominal), 0);
-  const bayar = jumlah(live('Kas_Jimpitan').filter(r => r.periode === p && r.jenis === 'MASUK' && r.no_kk));
-  const setor = jumlah(live('Setoran_Ronda').filter(r => r.periode === p));
+  const sumber = mundur(p, JEDA_ALOKASI);
+  const bayar = jumlah(live('Kas_Jimpitan').filter(r => r.periode === sumber && r.jenis === 'MASUK' && r.no_kk));
+  const setor = jumlah(live('Setoran_Ronda').filter(r => r.periode === sumber));
   if (bayar !== setor) return { error: 'Belum cocok: bayar warga ' + bayar + ', setoran ronda ' + setor };
   const f = live('Formula_Alokasi_Jimpitan').sort((a, b) => a.diperbarui_pada.localeCompare(b.diperbarui_pada)).pop();
   const pkk = Number(f.potongan_pkk), sisa = bayar - pkk;
@@ -423,6 +442,33 @@ function cariWarga(q) {
     ? ((String(r.alamat).replace(/\s*RT\s*\d+.*$/i, '').match(/\d+/g) || []).indexOf(t) >= 0)
     : r.nama.toLowerCase().indexOf(t) >= 0));
   return { hasil: cocok.slice(0, 20).map(r => ({ nama: r.nama, alamat: r.alamat })), lebih: cocok.length > 20 };
+}
+
+// Berkas tombol footer: hanya kunci tombol_1..3 yang boleh dibuka publik
+function berkasPublik(q) {
+  if (!/^tombol_[123]$/.test(q.kunci)) return { error: 'Berkas tidak tersedia' };
+  const set = live('Pengaturan').find(r => r.kunci === q.kunci);
+  const p = set ? String(set.nilai).split('|') : [];
+  if (!p[2]) return { error: 'Berkas belum diunggah' };
+  const blob = DriveApp.getFileById(p[2]).getBlob();
+  return { mime: blob.getContentType(), isi: Utilities.base64Encode(blob.getBytes()), nama: p[3] || 'berkas' };
+}
+function tombolBerkas(q, u) {
+  if (!u.peran.split(',').map(s => s.trim()).includes('SUPER_ADMIN')) { log(u.username, '403_FORBIDDEN', 'tombolberkas'); return { error: '403 FORBIDDEN' }; }
+  if (!/^tombol_[123]$/.test(q.kunci)) return { error: 'Kunci tidak dikenal' };
+  const m = /^data:(application\/pdf|image\/jpeg|image\/png|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+\/=]+)$/.exec(String(q.berkas || ''));
+  if (!m || m[2].length > 4200000) return { error: 'Berkas harus PDF, gambar, atau Word, maksimal 3 MB' };
+  const file = folderBukti().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], 'tombol-' + q.kunci + '-' + Utilities.getUuid().slice(0, 6)));
+  const nama = String(q.nama || 'Tombol').replace(/\|/g, ' ').slice(0, 24);
+  const url = /^https:\/\//.test(q.url || '') ? String(q.url) : '';
+  const nilai = [nama, url, file.getId(), String(q.namaFile || 'berkas').replace(/\|/g, ' ').slice(0, 80)].join('|');
+  const lama = rows('Pengaturan').find(r => r.kunci === q.kunci);
+  if (lama) {
+    const pl = String(lama.nilai).split('|');
+    if (pl[2]) { try { DriveApp.getFileById(pl[2]).setTrashed(true); } catch (e) {} }
+    lama.nilai = nilai; lama.diperbarui_pada = now(); put('Pengaturan', lama, lama._row);
+  } else add('Pengaturan', { kunci: q.kunci, nilai: nilai }, u.username);
+  log(u.username, 'UNGGAH_TOMBOL', q.kunci); return { ok: true };
 }
 
 function publik() {
@@ -473,7 +519,7 @@ function cek(q) {
       const sekali = p[2] === 'Kas_Pangrupiloyo';
       const paid = sum(r => r.jenis === 'MASUK' && (sekali || r.periode === bulan()));
       const due = sekali ? 25000 : tarif['tarif_' + p[2].split('_')[1].toLowerCase()] || 0;
-      bayar = paid === 0 ? 'Belum Lunas' : paid < due ? 'Kurang Bayar' : 'Lunas';
+      bayar = paid === 0 ? 'Belum Lunas' : paid < due ? 'Kurang Bayar' : (paid > due && p[2] === 'Kas_Jimpitan' ? 'Bayar lebih' : 'Lunas');
     }
     return { nama: p[0], peserta: !ikut ? 'Belum Terdaftar' : ikut.status === 'Aktif' ? 'Peserta Aktif' : 'Peserta Nonaktif', bayar: ikut ? bayar : '-' };
   });
@@ -489,6 +535,17 @@ function kirim(q) {
   const d = { client_tx_id: q.client_tx_id, tiket: q.tiket, status: 'Baru' };
   (n === 'Pengajuan_Surat' ? 'nama_pemohon,jenis_surat,keperluan_surat,tanggal_dibutuhkan,no_wa' : 'kategori,pesan,nama').split(',').forEach(k => d[k] = q.data[k]);
   add(n, d, 'publik'); return { ok: true };
+}
+
+// Nama tampil pengguna sendiri (tanpa kata sandi)
+function ubahProfil(q, u) {
+  const nama = String(q.nama || '').replace(/[<>]/g, '').trim().slice(0, 60);
+  if (nama.length < 2) return { error: 'Nama minimal 2 huruf' };
+  const r = rows('Users').find(x => x.username === u.username);
+  if (!r) return { error: 'Akun tidak ditemukan' };
+  r.nama = nama; r.diperbarui_pada = now(); put('Users', r, r._row);
+  log(u.username, 'UBAH_PROFIL', nama);
+  return { ok: true, nama: nama };
 }
 
 function tambahan() {
