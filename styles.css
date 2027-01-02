@@ -198,3 +198,28 @@ body.penuh header,body:has(.lipat[open]) header{display:none}
 #analog{width:52px;height:52px}
 #kalender .tiga{grid-column:2;grid-row:2;margin:0;border-top:1px solid var(--line);padding-top:3px}
 #pengguna{cursor:pointer}
+
+/* ===== v45: footer terkunci (model teks kecil), slogan font & teks berjalan, layar kirim ===== */
+body{padding-bottom:46px}
+footer.foot{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;justify-content:center;align-items:center;gap:2px;margin:0;padding:2px 8px calc(2px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.10)}
+footer.foot button{min-height:34px;border:0;background:none;box-shadow:none;padding:4px 12px;font-size:.78rem;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--aksen)}
+footer.foot button:hover{border:0;color:var(--text)}
+body.penuh footer.foot,body:has(.lipat[open]) footer.foot,body:has(#isi[hidden]) footer.foot{display:none}
+#slogan.jalan-wrap{overflow:hidden;white-space:nowrap;text-align:left}
+#slogan .jalan{display:inline-block;padding-left:100%;animation:jalan 16s linear infinite}
+@keyframes jalan{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){#slogan .jalan{animation:none;padding-left:0}}
+#kirim{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff}
+#kirim img{width:96px;height:96px;border-radius:50%;background:#fff;animation:putar 1.2s linear infinite}
+#kirim p{margin:0;font-size:1.05rem;font-weight:600;text-align:center;padding:0 20px}
+#taut iframe{flex:1;width:100%;min-height:70vh;border:0;background:#fff}
+
+/* v46: footer neon 4 tombol, layar under construction, hitung mundur */
+footer.foot{background:#06101f;border-top:1px solid #0a6fa8;box-shadow:0 -2px 12px rgba(0,153,255,.25)}
+footer.foot button{color:#1ad3ff;text-shadow:0 0 6px rgba(26,211,255,.9),0 0 14px rgba(0,153,255,.6);flex:1;padding:4px 4px;font-size:.72rem;letter-spacing:.05em;background:none}
+footer.foot button:hover{color:#8ff0ff}
+.konstruksi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:70vh;padding:20px;text-align:center}
+.papan{background:#ffd200;color:#111;border:4px solid #111;border-radius:6px;padding:0 16px 12px;min-width:240px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.papan::before{content:'';display:block;height:12px;margin:0 -16px 10px;background:repeating-linear-gradient(-45deg,#111 0 10px,#ffd200 10px 20px)}
+.papan b{display:block;font-size:1.25rem;letter-spacing:.06em}.papan span{font-size:.9rem}
+.hitung{font-size:1.25rem;font-weight:700;color:var(--aksen);font-variant-numeric:tabular-nums}

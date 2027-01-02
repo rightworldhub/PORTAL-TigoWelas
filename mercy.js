@@ -52,9 +52,22 @@ function bukaTema(){
 $('#tema-btn').onclick=bukaTema;
 
 // ===== Tombol footer: file (PDF/gambar/Word) atau tautan https =====
+// Tombol footer (4): AD/ART dan PANDUAN punya berkas bawaan; TATIB dan RONDA menunggu file dari pengurus.
+const DEF_TOMBOL=['AD/ART|docs/AD-ART-RT13.pdf','TATIB|','RONDA|','PANDUAN|docs/Buku-Manual-Warga.pdf'];
+function tombolEfektif(){const t=S.publik?.tombol||[];return [0,1,2,3].map(i=>t[i]||DEF_TOMBOL[i])}
 function footerPublik(){
-  const t=S.publik?.tombol||[],kotak=[0,1,2].map(i=>{const[a='',b='',c='']=(t[i]||'').split('|');return{i,nama:a,url:b,berkas:c}}).filter(x=>x.nama&&(x.berkas||/^https:\/\//.test(x.url)));
-  return kotak.length?`<footer class="aksi foot">${kotak.map(x=>tombol(esc(x.nama),()=>x.berkas?bukaBerkas(x.i+1,x.nama):bukaTaut(x.nama,x.url))).join('')}</footer>`:'';
+  const kotak=tombolEfektif().map((v,i)=>{const[a='',b='',c='']=String(v).split('|');return{i,nama:a||DEF_TOMBOL[i].split('|')[0],url:b,berkas:c}});
+  return `<footer class="aksi foot">${kotak.map(x=>tombol(esc(x.nama),()=>x.berkas?bukaBerkas(x.i+1,x.nama):/^https:\/\//.test(x.url)?bukaTaut(x.nama,x.url):x.url?bukaLokal(x.nama,x.url):tampilBelumAda(x.nama))).join('')}</footer>`;
+}
+function tampilBelumAda(judul){
+  const k=document.createElement('div');k.id='taut';
+  k.innerHTML=`<div class="alat"><button type="button">← Kembali</button><strong>${esc(judul)}</strong></div>
+  <div class="konstruksi">
+    <svg viewBox="0 0 120 120" width="130" height="130" aria-hidden="true"><path d="M60 8 L100 100 H20 Z" fill="#ff7a00" stroke="#5a2a00" stroke-width="3" stroke-linejoin="round"/><path d="M41 58 H79 L84 72 H36 Z" fill="#fff"/><path d="M33 84 H87 L92 98 H28 Z" fill="#fff"/><rect x="12" y="100" width="96" height="9" rx="3" fill="#333"/></svg>
+    <div class="papan"><b>UNDER CONSTRUCTION</b><span>Sedang dalam pengerjaan</span></div>
+    <p>${esc(judul)} belum diunggah. Akan tersedia setelah pengurus menambahkan file.</p>
+  </div>`;
+  k.querySelector('button').onclick=()=>k.remove();document.body.append(k);
 }
 const _pubMercy=publik;
 publik=function(){return _pubMercy().replace(/<footer[\s\S]*?<\/footer>/,'')+footerPublik()};
@@ -71,8 +84,8 @@ async function bukaBerkas(n,judul){
 }
 const _tampMercy=halamanTampilan;
 halamanTampilan=function(){
-  const base=_tampMercy().replace(/<h2>Tombol tautan footer<\/h2>[\s\S]*$/,''),t=S.publik?.tombol||[];
-  return `<div class="alat">${tombol('📡 Tes koneksi server',tesKoneksi)}</div>`+base+`<h2>Tombol footer (3)</h2><p>Setiap tombol bisa membuka file (PDF, gambar, atau Word) atau tautan https. Contoh: AD/ART, Jadwal Ronda, Tatib Warga.</p><div class="kisi">${[0,1,2].map(i=>{
+  const base=_tampMercy().replace(/<h2>Tombol tautan footer<\/h2>[\s\S]*$/,''),t=tombolEfektif();
+  return `<div class="alat">${tombol('📡 Tes koneksi server',tesKoneksi)}</div>`+base+`<h2>Tombol footer (4)</h2><p>Setiap tombol bisa membuka file (PDF, gambar, atau Word) atau tautan https. Contoh: AD/ART, Jadwal Ronda, Tatib Warga.</p><div class="kisi">${[0,1,2,3].map(i=>{
     const[a='',b='',c='',d='']=(t[i]||'').split('|');
     return `<article class="kartu"><h2>Tombol ${i+1}</h2><label>Nama tombol<input id="tn${i}" maxlength="24" value="${esc(a)}"></label>
     <label>Tautan https (opsional)<input id="tl${i}" value="${esc(b)}"></label>
@@ -123,3 +136,87 @@ function bukaProfil(){
   d.showModal();
 }
 document.addEventListener('click',e=>{if(S.sesi&&e.target.closest('#pengguna')&&!e.target.closest('button'))bukaProfil()});
+
+function tampilDokumen(judul,blob,mime,nama){
+  const u=URL.createObjectURL(blob),k=document.createElement('div');k.id='taut';
+  const gambar=/^image\//.test(mime||''),pdf=mime==='application/pdf'||/\.pdf$/i.test(nama||'');
+  k.innerHTML=`<div class="alat"><button type="button">← Kembali</button><strong>${esc(judul)}</strong><a href="${u}" download="${esc(nama||'dokumen')}">⬇️ Unduh</a></div>`+
+    (gambar?`<img src="${u}" alt="${esc(judul)}" style="max-width:100%;margin:auto;object-fit:contain">`:pdf?`<iframe src="${u}" title="${esc(judul)}"></iframe>`:'<p style="padding:16px">Tekan Unduh untuk membuka dokumen ini.</p>');
+  k.querySelector('button').onclick=()=>{URL.revokeObjectURL(u);k.remove()};document.body.append(k);
+}
+async function bukaLokal(judul,url){
+  try{const r=await fetch(url);if(!r.ok)throw Error('belum');const blob=await r.blob();tampilDokumen(judul,blob,blob.type||(/\.pdf$/i.test(url)?'application/pdf':''),url.split('/').pop())}
+  catch(e){pesan('Dokumen belum bisa dibuka. Coba lagi saat ada internet.')}
+}
+// Penyimpanan data: layar muncul saat mengirim ke database
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function muatKirim(on,teks){
+  let k=$('#kirim');if(!on){k?.remove();return}
+  if(!k){k=document.createElement('div');k.id='kirim';k.setAttribute('role','status');document.body.append(k)}
+  k.innerHTML=`<img src="${LOGO_KOP}" alt=""><p>${esc(teks)}</p>`;
+}
+const _antreAsli=antre;
+antre=async function(sheet,op,d,base){
+  muatKirim(true,'Menyimpan...');
+  try{
+    await _antreAsli(sheet,op,d,base);
+    const id=S.queue.at(-1)?.client_tx_id;
+    if(!id||!navigator.onLine){muatKirim(true,'Tersimpan di ponsel. Akan dikirim saat ada internet.');await sleep(900);return}
+    muatKirim(true,'Mengirim ke database...');
+    let n=0;while(S.queue.some(q=>q.client_tx_id===id)&&n++<150)await sleep(200);
+    muatKirim(true,S.queue.some(q=>q.client_tx_id===id)?'Masih antre, akan dikirim otomatis':'Tersimpan di database ✓');
+    await sleep(600);
+  }finally{muatKirim(false)}
+};
+
+// Font dan mode slogan
+const FONT_SLOGAN={tegak:['Tegak bersambung (standar, mudah dibaca)','"Helvetica Neue",Arial,sans-serif'],serif:['Serif berkaki','Georgia,"Times New Roman",serif'],sambung:['Tulisan sambung (kursif)','"Segoe Script","Brush Script MT","Lucida Handwriting",cursive'],tebal:['Tebal dan jelas','"Arial Black",Arial,sans-serif']};
+function fontSlogan(){
+  const t=S.publik?.tampil||{},f=t.sfont||'tegak',m=t.smode||'diam';
+  return `<h2>Font dan mode slogan</h2><div class="kartu"><label>Model font<select id="sfont">${Object.entries(FONT_SLOGAN).map(([k,v])=>`<option value="${k}" ${k===f?'selected':''}>${esc(v[0])}</option>`).join('')}</select></label>
+  <label>Mode tampilan<select id="smode"><option value="diam" ${m==='diam'?'selected':''}>Diam</option><option value="berjalan" ${m==='berjalan'?'selected':''}>Teks berjalan</option></select></label>
+  <div class="aksi">${tombol('💾 Simpan font dan mode',async()=>{await ubahTampilan('slogan_font',$('#sfont').value);await ubahTampilan('slogan_mode',$('#smode').value)})}</div></div>`;
+}
+function pasangSlogan(){
+  const el=$('#slogan');if(!el)return;
+  const t=S.publik?.tampil||{},teks=`“${t.slogan||SLOGAN}”`,f=FONT_SLOGAN[t.sfont]||FONT_SLOGAN.tegak,berjalan=t.smode==='berjalan';
+  el.style.fontFamily=f[1];el.classList.toggle('jalan-wrap',berjalan);
+  el.innerHTML=berjalan?`<span class="jalan">${esc(teks)}</span>`:esc(teks);
+}
+
+// Klik kalender: pengingat agenda terdekat (undangan dan kegiatan)
+function agendaTerdekat(){
+  const now=Date.now(),c=[];
+  (S.publik?.info||[]).forEach(i=>{if(i.jenis==='Undangan'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(i.waktu_acara||'')){c.push({t:Date.parse(i.waktu_acara+':00+07:00'),judul:i.judul,lokasi:i.lokasi,jenis:'Undangan'})}});
+  (S.publik?.agenda||[]).forEach(a=>{if(/^\d{4}-\d\d-\d\d$/.test(a.tanggal||'')){c.push({t:Date.parse(a.tanggal+'T00:00:00+07:00'),judul:a.kegiatan,lokasi:a.lokasi,jenis:'Kegiatan',harian:true})}});
+  return c.filter(x=>x.t+(x.harian?86400000:0)>now).sort((a,b)=>a.t-b.t)[0]||null;
+}
+function ketWaktu(x){
+  const opsi={timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric'};
+  if(x.harian)return new Date(x.t).toLocaleDateString('id-ID',opsi);
+  return new Date(x.t).toLocaleString('id-ID',{...opsi,hour:'2-digit',minute:'2-digit'})+' WIB';
+}
+function sisaKata(t){
+  const s=Math.floor((t-Date.now())/1000);
+  if(s<=0)return 'Sedang berlangsung';
+  const hari=Math.floor(s/86400),jam=Math.floor(s%86400/3600),mnt=Math.floor(s%3600/60),det=s%60;
+  const dua=n=>String(n).padStart(2,'0');
+  return hari>0?`Tinggal ${hari} hari ${jam} jam lagi`:`Tinggal ${jam} jam ${dua(mnt)} menit ${dua(det)} detik lagi`;
+}
+let pengingatTimer=null;
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#kalender'))return;
+  const x=agendaTerdekat(),d=$('#dialog');d.returnValue='';d.onclose=()=>{clearInterval(pengingatTimer)};
+  d.innerHTML=`<form method="dialog"><h2>Jangan lupa ada agenda terdekat</h2>${x?`<p><strong>${esc(x.judul)}</strong></p><p class="hitung" id="hitung">${esc(sisaKata(x.t))}</p><p>${esc(ketWaktu(x))}${x.lokasi?'<br>'+esc(x.lokasi):''}</p><p><small>${x.jenis==='Undangan'?'Undangan':'Kegiatan RT'}</small></p>`:'<p>Belum ada agenda yang akan datang.</p>'}<div class="aksi"><button>Tutup</button></div></form>`;
+  d.showModal();
+  if(x){clearInterval(pengingatTimer);pengingatTimer=setInterval(()=>{const el=$('#hitung');if(el)el.textContent=sisaKata(x.t)},1000)}
+});
+
+// Halaman Pengaturan: font slogan di atas
+const _tampMercy2=halamanTampilan;
+halamanTampilan=function(){return _tampMercy2().replace('<h2>Tombol footer (4)</h2>',fontSlogan()+'<h2>Tombol footer (4)</h2>')};
+
+// Jalankan
+const _render15b=render;
+render=function(){_render15b();pasangIkon();pasangSlogan()};
+pasangModel(localStorage.getItem('model')||'elegance');

@@ -127,7 +127,7 @@ const jamEl=$('#analog');
 kal.innerHTML='<div class="atas"><div class="langit"><div id="k-langit"></div><small id="k-ket"></small></div><strong id="k-hari"></strong><div class="jam"></div></div><div class="tiga">'+
   [['m','Masehi'],['h','Hijriah'],['j','Jawa']].map(([k,t])=>`<div><small>${t}</small><b id="t-${k}"></b><span id="b-${k}"></span><span id="y-${k}"></span></div>`).join('')+'</div>';
 kal.querySelector('.jam').append(jamEl);
-$('#slogan').after(kal);
+$('#slide').after(kal);
 // jam terbit/terbenam perkiraan untuk Yogyakarta (7,78 LS, 110,37 BT), dalam menit WIB
 function matahari(wib){
   const n=Math.floor((wib-Date.UTC(wib.getUTCFullYear(),0,0))/86400000),r=Math.PI/180,g=2*Math.PI*(n-1)/365;

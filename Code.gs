@@ -169,7 +169,7 @@ function route(q) {
 function tampilan(q, u) {
   if (!u.peran.split(',').map(s => s.trim()).includes('SUPER_ADMIN')) { log(u.username, '403_FORBIDDEN', 'tampilan'); return { error: '403 FORBIDDEN' }; }
   const gambar = GAMBAR.test(q.kunci), nilai = String(q.nilai || '');
-  if (!gambar && !/^(slogan|tombol_[123])$/.test(q.kunci)) return { error: 'Kunci tidak dikenal' };
+  if (!gambar && !/^(slogan|slogan_font|slogan_mode|tombol_[1234])$/.test(q.kunci)) return { error: 'Kunci tidak dikenal' };
   if (gambar && nilai && (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(nilai) || nilai.length > 49000)) return { error: 'Gambar tidak valid atau terlalu besar' };
   const old = rows('Pengaturan').find(r => r.kunci === q.kunci);
   if (old) { old.nilai = nilai; old.status_batal = ''; old.diperbarui_pada = now(); put('Pengaturan', old, old._row); }
@@ -452,7 +452,7 @@ function cariWarga(q) {
 
 // Berkas tombol footer: hanya kunci tombol_1..3 yang boleh dibuka publik
 function berkasPublik(q) {
-  if (!/^tombol_[123]$/.test(q.kunci)) return { error: 'Berkas tidak tersedia' };
+  if (!/^tombol_[1234]$/.test(q.kunci)) return { error: 'Berkas tidak tersedia' };
   const set = live('Pengaturan').find(r => r.kunci === q.kunci);
   const p = set ? String(set.nilai).split('|') : [];
   if (!p[2]) return { error: 'Berkas belum diunggah' };
@@ -461,7 +461,7 @@ function berkasPublik(q) {
 }
 function tombolBerkas(q, u) {
   if (!u.peran.split(',').map(s => s.trim()).includes('SUPER_ADMIN')) { log(u.username, '403_FORBIDDEN', 'tombolberkas'); return { error: '403 FORBIDDEN' }; }
-  if (!/^tombol_[123]$/.test(q.kunci)) return { error: 'Kunci tidak dikenal' };
+  if (!/^tombol_[1234]$/.test(q.kunci)) return { error: 'Kunci tidak dikenal' };
   const m = /^data:(application\/pdf|image\/jpeg|image\/png|application\/msword|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,([A-Za-z0-9+\/=]+)$/.exec(String(q.berkas || ''));
   if (!m || m[2].length > 4200000) return { error: 'Berkas harus PDF, gambar, atau Word, maksimal 3 MB' };
   const file = folderBukti().createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], 'tombol-' + q.kunci + '-' + Utilities.getUuid().slice(0, 6)));
@@ -488,7 +488,7 @@ function publik() {
   const pick = (n, f, k) => live(n).filter(f).map(r => k.split(',').reduce((o, x) => (o[x] = r[x], o), {}));
   const set = {}; live('Pengaturan').forEach(r => set[r.kunci] = r.nilai);
   return {
-    tampil: { logo: set.logo || '', slogan: set.slogan || SLOGAN, slides: [1, 2, 3, 4, 5].map(i => set['slide_' + i] || '') },
+    tampil: { logo: set.logo || '', slogan: set.slogan || SLOGAN, sfont: set.slogan_font || 'tegak', smode: set.slogan_mode || 'diam', slides: [1, 2, 3, 4, 5].map(i => set['slide_' + i] || '') },
     info: pick('Pengumuman', r => r.status === 'TAYANG' && !lewat(r) && (!r.tanggal_berakhir || r.tanggal_berakhir >= today), 'jenis,judul,isi,waktu_acara,lokasi,is_pinned,tanggal')
       .sort((a, b) => (truthy(b.is_pinned) - truthy(a.is_pinned)) || b.tanggal.localeCompare(a.tanggal)),
     bulanan: month,
@@ -587,5 +587,5 @@ function tambahan() {
   const hitung = f => jiwa.reduce((o, r) => { const k = f(r); o[k] = (o[k] || 0) + 1; return o; }, {});
   const usia = r => { const t = Date.parse(r.tanggal_lahir); if (!t) return 'Belum diisi'; const u = Math.floor((Date.now() - t) / 31557600000); return u <= 5 ? '0-5' : u <= 17 ? '6-17' : u <= 40 ? '18-40' : u <= 59 ? '41-59' : '60+'; };
   const populasi = { kk: new Set(jiwa.map(r => r.no_kk)).size, jiwa: jiwa.length, jk: hitung(r => r.jenis_kelamin || 'Belum diisi'), usia: hitung(usia), status: hitung(r => r.status_kependudukan || 'Belum diisi') };
-  return { populasi: populasi, pengurus: pengurus, kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3].map(i => set['tombol_' + i] || '') };
+  return { populasi: populasi, pengurus: pengurus, kas: kas, status: status, notulen: n ? { tanggal: n.tanggal, judul: n.judul, isi: n.isi } : null, tombol: [1, 2, 3, 4].map(i => set['tombol_' + i] || '') };
 }
